@@ -66,6 +66,14 @@ class SecureStore(context: Context) {
 
     fun activeProfile(): Profile? = profiles().let { ps -> ps.firstOrNull { it.id == activeProfileId } ?: ps.firstOrNull() }
 
+    /**
+     * The profile the app always opens on (and connects to after fingerprint / face unlock),
+     * whichever one was used last. null = open on the last one used.
+     */
+    var defaultProfileId: String?
+        get() = prefs.getString("default_profile", null)?.takeIf { id -> profiles().any { it.id == id } }
+        set(v) = prefs.edit().putString("default_profile", v).apply()
+
     fun load(): SavedLogin = activeProfile()?.login ?: SavedLogin()
 
     /** Saves [login] into the active profile (creating a first, unnamed one if there's none). */

@@ -21,6 +21,7 @@ import com.troks.tomatorouters.data.RouterApi
 import com.troks.tomatorouters.data.RouterClient
 import com.troks.tomatorouters.data.RouterConfig
 import com.troks.tomatorouters.data.RouterException
+import com.troks.tomatorouters.data.RouterSession
 import com.troks.tomatorouters.data.SavedLogin
 import com.troks.tomatorouters.data.Profile
 import com.troks.tomatorouters.data.MAX_PROFILES
@@ -55,6 +56,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         com.troks.tomatorouters.data.DeviceMemory.init(app)
         LogAlerts.schedule(app)
+        // a default profile wins over the last one used: open on it (and, after unlock, connect to it)
+        store.defaultProfileId?.let { id ->
+            if (id != store.activeProfileId) {
+                store.activeProfileId = id
+                login = store.load()
+            }
+        }
         if (biometricAvailable && login.remember && login.password.isNotEmpty()) {
             lockedPassword = login.password
             login = login.copy(password = "")
@@ -92,18 +100,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Adds a named profile and switches to it. The very first one takes what's already typed in;
+     * Adds a named profile and switches to it, with the connection details in [details]. Without
+     * them, the very first one takes what's already typed in;
      * later ones start from the defaults. False when [MAX_PROFILES] already exist.
      */
-    fun addProfile(name: String): Boolean {
+    fun addProfile(name: String, details: SavedLogin? = null): Boolean {
         if (profiles.size >= MAX_PROFILES || name.isBlank()) return false
-        val base = if (profiles.isEmpty()) login.copy(password = lockedPassword ?: login.password) else SavedLogin()
+        val base = details ?: if (profiles.isEmpty()) login.copy(password = lockedPassword ?: login.password) else SavedLogin()
         val p = Profile(store.newProfileId(), name.trim(), base)
         val list = profiles + p
         store.saveProfiles(list)
         profiles = list
         selectProfile(p.id)
         return true
+    }
+
+    /** The profile the app opens on and connects to after unlock; null = the last one used. */
+    var defaultProfileId by mutableStateOf(store.defaultProfileId)
+        private set
+
+    /** Makes [id] the default profile ([on] = true), or clears it if it was the default. */
+    fun setDefaultProfile(id: String, on: Boolean) {
+        val v = if (on) id else defaultProfileId.takeIf { it != id }
+        store.defaultProfileId = v
+        defaultProfileId = v
     }
 
     fun renameProfile(id: String, name: String) {
@@ -116,6 +136,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Removes a profile (and its saved password); the next one, if any, is shown instead. */
     fun deleteProfile(id: String) {
         if (api != null && id == connectedProfileId) logout()
+        if (defaultProfileId == id) setDefaultProfile(id, false)
+        com.troks.tomatorouters.data.TempHistory.delete(getApplication(), id)
         val list = profiles.filterNot { it.id == id }
         store.saveProfiles(list)
         profiles = list
@@ -258,6 +280,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loginError = null
     }
 
+    /** Save in "Edit connection details": applies [l] and keeps it in the profile right away, not only after Connect. */
+    fun saveDetails(l: SavedLogin) {
+        update(l)
+        if (activeProfileId == null) return
+        // a password still waiting for fingerprint / face isn't in [l]; keep the saved one
+        store.save(l.copy(password = lockedPassword ?: l.password))
+        profiles = store.profiles()
+    }
+
     fun connect() {
         val l = login
         // Fixed review login for Google Play: "demo" / "demo" opens the simulated router (no network, any address).
@@ -303,9 +334,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     profiles = store.profiles()
                     activeProfileId = store.activeProfile()?.id
                     isDemo = false
-                    connectedVia = ep
                     connectedProfileId = activeProfileId
-                    api = RouterApi(client)
+                    session?.close()
+                    session = RouterSession(getApplication(), store, l, client, ep).also { api = RouterApi(it) }
                     return@launch
                 }
                 // nothing worked: show the most telling reason. An address that answered and said
@@ -324,6 +355,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var connectedProfileId by mutableStateOf<String?>(null)
         private set
 
+    /** Whose CPU temperature history the Overview shows: the connected profile, or the demo. */
+    val tempHistoryKey get() = if (isDemo) "demo" else connectedProfileId ?: "default"
+
     /**
      * Quick switch from the main screen: signs out and connects to [id] in one step. Without a
      * saved password (or while it waits for fingerprint / face) it stops at the login screen.
@@ -335,8 +369,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         selectProfile(id)
         if (!biometricLocked && login.username.isNotBlank() && login.password.isNotEmpty()) connect()
     }
-    /** The address the current session uses (local or external); null when not connected. */
-    var connectedVia by mutableStateOf<Endpoint?>(null)
+    /** The live connection (null in the demo and when not connected). */
+    var session by mutableStateOf<RouterSession?>(null)
         private set
 
     /** The address whose certificate changed (see [certChanged]). */
@@ -357,11 +391,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var donationsUsed = false
     fun openDonations() { donationsUsed = true; donations.load() }
 
-    override fun onCleared() { if (donationsUsed) donations.close() }
+    override fun onCleared() {
+        session?.close()
+        if (donationsUsed) donations.close()
+    }
 
     fun logout() {
         api = null
-        connectedVia = null
+        session?.close()
+        session = null
         connectedProfileId = null
         isDemo = false
         if (!login.remember) login = login.copy(password = "")
@@ -386,6 +424,7 @@ fun friendlyError(e: Throwable, s: Strings): String = when (e) {
         Err.BAD_HOST -> s.errBadHost
         Err.BAD_VALUE -> s.m.invalidValue
         Err.IP_IN_USE -> s.m.ipInUse
+        Err.MAYBE_APPLIED -> s.link.maybeApplied
     }
     is CertChangedException -> s.errCertChanged
     is UnknownHostException -> s.errUnknownHost

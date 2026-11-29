@@ -30,7 +30,7 @@ private fun rstatsDump(sig: String, file: String) = """
 """.trimIndent()
 
 suspend fun RouterApi.last24h(): Last24h? {
-    val out = client.shell(rstatsDump("USR1", "/var/spool/rstats-speed.js"))
+    val out = client.read(rstatsDump("USR1", "/var/spool/rstats-speed.js"))
     if (out.lineSequence().any { it.trim() == "@@off" }) return null
     val s = RouterApi.sections(out)
     return Last24h(
@@ -40,7 +40,7 @@ suspend fun RouterApi.last24h(): Last24h? {
 }
 
 suspend fun RouterApi.trafficHistory(): TrafficHistory? {
-    val out = client.shell(rstatsDump("USR2", "/var/spool/rstats-history.js"))
+    val out = client.read(rstatsDump("USR2", "/var/spool/rstats-history.js"))
     if (out.lineSequence().any { it.trim() == "@@off" }) return null
     return parseHistoryJs(RouterApi.sections(out)["data"].orEmpty())
 }
@@ -95,7 +95,7 @@ data class LogLine(
 
 /** Newest last. null when internal logging is turned off on the router. */
 suspend fun RouterApi.syslog(maxLines: Int = 1000): List<LogLine>? {
-    val out = client.shell(
+    val out = client.read(
         """
         if [ "${'$'}(nvram get log_file)" != 1 ]; then echo @@off; else
           f=${'$'}(head -n1 /etc/syslogd.cfg 2>/dev/null | awk '{print ${'$'}3}')

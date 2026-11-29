@@ -99,7 +99,7 @@ data class DdnsSettings(val clients: List<DdnsClient>, val wanIp: String = "")
 private val FIXED_SOURCES = setOf("", "wan", "wan2", "wan3", "wan4", "0.0.0.0", "10.1.1.1")
 
 suspend fun RouterApi.ddnsSettings(): DdnsSettings {
-    val out = client.shell(
+    val out = client.read(
         "echo @@wanip; nvram get wan_ipaddr\n" + (0..1).joinToString("\n") { i ->
             "echo @@v$i; nvram get ddnsx$i; echo @@r$i; nvram get ddnsx${i}_refresh; " +
                 "echo @@c$i; nvram get ddnsx${i}_cache; echo @@s$i; nvram get ddnsx${i}_save; " +

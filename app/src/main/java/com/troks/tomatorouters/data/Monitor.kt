@@ -22,7 +22,7 @@ data class Counters(val rx: Long, val tx: Long)
 data class IpCounters(val download: Long, val upload: Long)
 
 suspend fun RouterApi.ifaceInfo(): IfaceInfo {
-    val out = client.shell(
+    val out = client.read(
         """
         echo @@wan; nvram get wan_iface; nvram get wan_ifname
         echo @@lan; nvram get lan_ifname
@@ -43,7 +43,7 @@ suspend fun RouterApi.ifaceInfo(): IfaceInfo {
 }
 
 suspend fun RouterApi.netDev(): Map<String, Counters> {
-    val out = client.shell("cat /proc/net/dev")
+    val out = client.read("cat /proc/net/dev")
     return out.lines().mapNotNull { line ->
         val colon = line.indexOf(':')
         if (colon < 0) return@mapNotNull null
@@ -60,7 +60,7 @@ private val IPT_RE = Regex("ip = (\\S+) bytes_src = (\\d+).*?bytes_dst = (\\d+)"
 
 /** Per-IP counters, or null when IP traffic monitoring is turned off on the router. */
 suspend fun RouterApi.ipTraffic(): Map<String, IpCounters>? {
-    val out = client.shell(
+    val out = client.read(
         "if [ -d /proc/net/ipt_account ] && [ -n \"\$(ls /proc/net/ipt_account 2>/dev/null)\" ]; then " +
             "cat /proc/net/ipt_account/* 2>/dev/null; else echo @@disabled; fi"
     )

@@ -1,5 +1,9 @@
 package com.troks.tomatorouters.ui
 
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.NetworkPing
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -127,16 +131,8 @@ fun ToolsScreen(api: RouterApi, initialHost: String, toast: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         FormLabel(s.m.diagnostics)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            tools.forEachIndexed { i, label ->
-                SegmentedButton(
-                    selected = tool == i,
-                    onClick = { tool = i; output = "" },
-                    shape = segmentShape(i, tools.size),
-                    icon = {},
-                ) { SegmentLabel(label) }
-            }
-        }
+        // framed chips with icons; they slide sideways when they don't fit
+        ChipChoice(tools, listOf(Icons.Outlined.NetworkPing, Icons.Outlined.Route, Icons.Outlined.Dns, Icons.Outlined.Terminal), tool) { tool = it; output = "" }
 
         if (tool < 3) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

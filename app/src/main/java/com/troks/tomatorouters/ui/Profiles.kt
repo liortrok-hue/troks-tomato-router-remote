@@ -1,5 +1,16 @@
 package com.troks.tomatorouters.ui
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,14 +26,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -105,12 +114,16 @@ internal fun ProfileCard(vm: AppViewModel, x: LoginExtraStrings, onSelected: () 
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    active?.displayName(x) ?: x.saveAsProfile,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        active?.displayName(x) ?: x.saveAsProfile,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (active != null && active.id == vm.defaultProfileId) DefaultBadge(x)
+                }
                 Text(
                     if (active != null) vm.login.summary() else x.saveAsProfileHint,
                     style = MaterialTheme.typography.bodySmall,
@@ -133,25 +146,39 @@ internal fun ProfileCard(vm: AppViewModel, x: LoginExtraStrings, onSelected: () 
         }
     }
     if (naming) {
-        NameDialog(x.newProfile, "", x, onDismiss = { naming = false }) { name ->
-            vm.addProfile(name)
+        NameDialog(x.newProfile, "", x, onDismiss = { naming = false }) { name, isDefault ->
+            if (vm.addProfile(name)) vm.activeProfileId?.let { vm.setDefaultProfile(it, isDefault) }
             naming = false
         }
     }
 }
 
+/** Small "Default" tag next to the default profile's name. */
+@Composable
+private fun DefaultBadge(x: LoginExtraStrings, leadingGap: Boolean = true) {
+    val cs = MaterialTheme.colorScheme
+    if (leadingGap) Spacer(Modifier.width(8.dp))
+    Surface(shape = CircleShape, color = cs.tertiaryContainer, contentColor = cs.onTertiaryContainer) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Star, null, Modifier.size(12.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(x.defaultBadge, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
+}
+
 /**
- * Bottom sheet listing the saved profiles, Google account-switcher style: tap one to use it,
- * the pencil renames or deletes it, and "Add profile" adds one (up to [MAX_PROFILES]).
+ * Bottom sheet with the saved profiles as a grid of tiles: tap a tile to use that profile, the
+ * pencil badge renames or deletes it, and the dashed "Add" tile adds one (up to [MAX_PROFILES]).
  * [onPick] gets the chosen profile's id.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProfilePickerSheet(vm: AppViewModel, x: LoginExtraStrings, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var editing by remember { mutableStateOf<Profile?>(null) }
     var deleting by remember { mutableStateOf<Profile?>(null) }
-    val cs = MaterialTheme.colorScheme
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -160,66 +187,50 @@ internal fun ProfilePickerSheet(vm: AppViewModel, x: LoginExtraStrings, onDismis
         modifier = Modifier.statusBarsPadding(),
         contentWindowInsets = { WindowInsets(0) },
     ) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).navigationBarsPadding()) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Text(
                 x.chooseProfile,
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
             )
-            vm.profiles.forEachIndexed { i, p ->
-                val selected = p.id == vm.activeProfileId
-                Surface(
-                    onClick = { onPick(p.id) },
-                    shape = MaterialTheme.shapes.large,
-                    color = if (selected) cs.secondaryContainer.copy(alpha = 0.55f) else Color.Transparent,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                ) {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                p.displayName(x),
-                                fontWeight = if (selected) FontWeight.SemiBold else null,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        supportingContent = { Text(p.login.summary(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingContent = { ProfileAvatar(p.displayName(x), i) },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (selected) Icon(Icons.Outlined.CheckCircle, null, tint = cs.primary)
-                                IconButton(onClick = { editing = p }) { Icon(Icons.Outlined.Edit, x.editProfile) }
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                }
-            }
-            if (vm.profiles.size < MAX_PROFILES) {
-                Surface(
-                    onClick = { adding = true },
-                    shape = MaterialTheme.shapes.large,
-                    color = Color.Transparent,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                ) {
-                    ListItem(
-                        headlineContent = { Text(x.addProfile, color = cs.primary) },
-                        leadingContent = {
-                            Box(Modifier.size(40.dp).clip(CircleShape).background(cs.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.Add, null, tint = cs.primary)
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+            // tiles: every profile, then "Add" while there's room; 3 per row
+            val tiles: List<Profile?> = vm.profiles + if (vm.profiles.size < MAX_PROFILES) listOf(null) else emptyList()
+            tiles.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { p ->
+                        val tileMod = Modifier.weight(1f).fillMaxHeight()
+                        if (p == null) AddTile(x, tileMod) { adding = true }
+                        else ProfileTile(
+                            p, vm.profiles.indexOf(p), x,
+                            selected = p.id == vm.activeProfileId,
+                            isDefault = p.id == vm.defaultProfileId,
+                            modifier = tileMod,
+                            onEdit = { editing = p },
+                        ) { onPick(p.id) }
+                    }
+                    // keep the tiles the same width on a short last row
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
 
     if (adding) {
-        NameDialog(x.newProfile, "", x, onDismiss = { adding = false }) { name ->
+        // step 1: name it ("Add"), step 2: its connection details; the profile is created on Save
+        NameDialog(x.newProfile, "", x, onDismiss = { adding = false }, confirmLabel = x.add) { name, isDefault ->
             adding = false
-            if (vm.addProfile(name)) vm.activeProfileId?.let(onPick)
+            pending = name to isDefault
+        }
+    }
+    pending?.let { (name, isDefault) ->
+        ConnectionDetailsSheet(SavedLogin(), x, title = name, onDismiss = { pending = null }) { details ->
+            if (vm.addProfile(name, details)) vm.activeProfileId?.let { id ->
+                vm.setDefaultProfile(id, isDefault)
+                onPick(id)
+            }
         }
     }
     editing?.let { p ->
@@ -227,8 +238,10 @@ internal fun ProfilePickerSheet(vm: AppViewModel, x: LoginExtraStrings, onDismis
             x.editProfile, p.displayName(x), x,
             onDismiss = { editing = null },
             onDelete = { editing = null; deleting = p },
-        ) { name ->
+            isDefault = p.id == vm.defaultProfileId,
+        ) { name, isDefault ->
             vm.renameProfile(p.id, name)
+            vm.setDefaultProfile(p.id, isDefault)
             editing = null
         }
     }
@@ -239,5 +252,98 @@ internal fun ProfilePickerSheet(vm: AppViewModel, x: LoginExtraStrings, onDismis
             onConfirm = { vm.deleteProfile(p.id); deleting = null },
             onDismiss = { deleting = null },
         )
+    }
+}
+
+/** One profile in the picker grid: big avatar, name and address, and a pencil badge in the corner. */
+@Composable
+private fun ProfileTile(
+    p: Profile,
+    index: Int,
+    x: LoginExtraStrings,
+    selected: Boolean,
+    isDefault: Boolean,
+    modifier: Modifier,
+    onEdit: () -> Unit,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) cs.primaryContainer else Color.Transparent,
+        contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface,
+        border = if (selected) BorderStroke(2.dp, cs.primary) else BorderStroke(1.dp, cs.outlineVariant),
+        modifier = modifier,
+    ) {
+        Box {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // the selected tile is tinted, so its avatar sits on a light circle to stand out
+                if (selected) Box(Modifier.size(52.dp).clip(CircleShape).background(cs.surface), contentAlignment = Alignment.Center) {
+                    Text(p.displayName(x).trim().firstOrNull()?.uppercase() ?: "?", color = cs.primary, fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
+                } else ProfileAvatar(p.displayName(x), index, 52.dp)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    p.displayName(x),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "⁨${cleanHost(p.login.host)}⁩",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) cs.onPrimaryContainer.copy(alpha = 0.8f) else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isDefault) {
+                    Spacer(Modifier.height(6.dp))
+                    DefaultBadge(x, leadingGap = false)
+                }
+            }
+            // pencil badge: rename / default / delete
+            Surface(
+                onClick = onEdit,
+                shape = CircleShape,
+                color = if (selected) cs.surface else cs.surfaceContainerHighest,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Edit, x.editProfile, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** The dashed "Add" tile at the end of the picker grid. */
+@Composable
+private fun AddTile(x: LoginExtraStrings, modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val dash = cs.outline
+    Box(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .drawBehind {
+                drawRoundRect(
+                    color = dash,
+                    cornerRadius = CornerRadius(20.dp.toPx()),
+                    style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))),
+                )
+            }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(cs.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Add, null, tint = cs.primary)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(x.addProfile, style = MaterialTheme.typography.titleSmall, color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

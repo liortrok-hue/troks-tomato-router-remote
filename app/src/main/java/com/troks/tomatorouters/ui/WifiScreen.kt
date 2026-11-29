@@ -1,5 +1,27 @@
 package com.troks.tomatorouters.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,7 +84,12 @@ fun WifiScreen(api: RouterApi, toast: (String) -> Unit) {
     var confirmOff by remember { mutableStateOf<WifiNetwork?>(null) }
     val reloadLater: () -> Unit = { scope.launch { delay(6000); state.reload() } }
 
-    PullToRefreshBox(isRefreshing = state.loading && state.data != null, onRefresh = state::reload, modifier = Modifier.fillMaxSize()) {
+    var nearbyTick by remember { mutableIntStateOf(0) }
+    PullToRefreshBox(
+        isRefreshing = state.loading && state.data != null,
+        onRefresh = { state.reload(); nearbyTick++ },
+        modifier = Modifier.fillMaxSize(),
+    ) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -72,6 +99,14 @@ fun WifiScreen(api: RouterApi, toast: (String) -> Unit) {
             if (nets == null) {
                 if (state.error == null) LoadingBox()
             } else {
+                // the networks around the router first, then the router's own (folded)
+                NearbyCard(api, nearbyTick, Modifier.riseIn(0))
+                Text(
+                    s.nb.myNetworks,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                )
                 if (nets.isEmpty()) Text(s.noWifi, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 nets.forEach { n ->
                     WifiCard(
@@ -121,25 +156,48 @@ private fun WifiCard(n: WifiNetwork, onToggle: (Boolean) -> Unit, onEdit: () -> 
     val s = LocalStrings.current
     val cs = MaterialTheme.colorScheme
     var showPass by remember { mutableStateOf(false) }
+    // folded: name, band, on/off and devices; the arrow (or a tap on the card) opens the rest
+    var open by rememberSaveable(n.id) { mutableStateOf(false) }
+    val bouncy = spring<Float>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+    val corner by animateDpAsState(if (open) 32.dp else 24.dp, spring(dampingRatio = 0.6f), label = "corner")
+    val iconCorner by animateIntAsState(if (open) 30 else 50, spring(dampingRatio = 0.6f), label = "icon")
+    val turn by animateFloatAsState(if (open) 180f else 0f, bouncy, label = "chevron")
     Card(
-        Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        onClick = { open = !open },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(corner),
         colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.padding(horizontal = 20.dp, vertical = 16.dp).animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (n.enabled) IconBadge(Icons.Outlined.Wifi, container = cs.primaryContainer, content = cs.onPrimaryContainer, size = 48.dp)
-                else IconBadge(Icons.Outlined.WifiOff, container = cs.surfaceContainerHighest, content = cs.onSurfaceVariant, size = 48.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                    Text(n.ssid, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(iconCorner))
+                        .background(if (n.enabled) cs.primaryContainer else cs.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (n.enabled) Icons.Outlined.Wifi else Icons.Outlined.WifiOff, null,
+                        tint = if (n.enabled) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(n.ssid, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${n.band}  ·  ${if (n.enabled) s.active else s.off}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (n.enabled) cs.success else cs.onSurfaceVariant,
+                        listOfNotNull(n.band, if (n.enabled) s.active else s.off, if (n.enabled) s.nb.devices(n.clients) else null).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (n.enabled) (if (cs.surface.luminance() < 0.5f) Color(0xFF66BB6A) else Color(0xFF2E7D32)) else cs.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Switch(checked = n.enabled, onCheckedChange = onToggle)
+                Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(start = 6.dp).rotate(turn), tint = cs.onSurfaceVariant)
             }
+            AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             HorizontalDivider(color = cs.outlineVariant)
             InfoRow(s.connectedDevices, n.clients.toString())
             InfoRow(s.channel, if (n.channel == "0") s.auto else n.channel)
@@ -166,6 +224,8 @@ private fun WifiCard(n: WifiNetwork, onToggle: (Boolean) -> Unit, onEdit: () -> 
                 Icon(Icons.Outlined.Edit, null, Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                 Text(s.edit)
+            }
+            }
             }
         }
     }
@@ -215,7 +275,7 @@ private fun EditWifiDialog(n: WifiNetwork, onDismiss: () -> Unit, onSave: (Strin
     )
 }
 
-private fun securityLabel(mode: String, s: Strings) = when (mode) {
+internal fun securityLabel(mode: String, s: Strings) = when (mode) {
     "disabled", "" -> s.secOpen
     "wpa2_personal" -> "WPA2"
     "wpa_personal" -> "WPA"

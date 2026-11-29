@@ -118,7 +118,7 @@ private fun Last24hPage(api: RouterApi, toast: (String) -> Unit) {
         val current = selected?.takeIf { it in d.ifaces } ?: names.firstOrNull { it in d.wan } ?: names.firstOrNull()
         if (current == null) { Text(m.noData, color = MaterialTheme.colorScheme.onSurfaceVariant); return@HistoryFrame }
         if (names.size > 1) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChipRow {
                 names.forEach { n ->
                     FilterChip(
                         selected = n == current,

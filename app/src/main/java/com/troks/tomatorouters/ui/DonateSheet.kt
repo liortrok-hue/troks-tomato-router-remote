@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Paid
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,18 +44,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.troks.tomatorouters.data.Donations
 
-/** Small tonal "$ Donate" pill for the top bar (same height as the status pill); opens the donation sheet. */
+/** Small tonal "♥ Donate" pill for the top bar (same height as the status pill); opens the donation sheet. */
 @Composable
 fun DonateButton(vm: AppViewModel, toast: (String) -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     var open by rememberSaveable { mutableStateOf(false) }
     FilledTonalButton(
         onClick = { open = true; vm.openDonations() },
-        contentPadding = PaddingValues(start = 8.dp, end = 12.dp),
+        contentPadding = PaddingValues(start = 10.dp, end = 12.dp),
         modifier = modifier.height(32.dp),
     ) {
-        Icon(Icons.Outlined.Paid, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Filled.Favorite, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(6.dp))
         Text(s.donate, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
     if (open) DonateSheet(vm, toast) { open = false }

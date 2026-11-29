@@ -40,6 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,14 +57,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.troks.tomatorouters.data.RouterApi
+import com.troks.tomatorouters.data.TempHistory
 import com.troks.tomatorouters.data.RouterStatus
 import com.troks.tomatorouters.data.WanState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(api: RouterApi) {
+fun DashboardScreen(api: RouterApi, historyKey: String) {
     val s = LocalStrings.current
+    val ctx = LocalContext.current.applicationContext
     val state = rememberLoadState { api.status() }
+    LaunchedEffect(historyKey) { TempHistory.open(ctx, historyKey) }
+    LaunchedEffect(state.data) { state.data?.cpuTempC?.let { TempHistory.add(ctx, historyKey, it) } }
     AutoRefresh { state.refreshQuietly() }
 
     PullToRefreshBox(isRefreshing = state.loading && state.data != null, onRefresh = state::reload, modifier = Modifier.fillMaxSize()) {
@@ -85,8 +94,9 @@ private fun StatusContent(st: RouterStatus, s: Strings) {
 
     // hero card
     Card(
-        Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        Modifier.fillMaxWidth().riseIn(0),
+        // smaller corners than the cards below: this card is short, so 24dp would make it look like a pill
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -131,7 +141,7 @@ private fun StatusContent(st: RouterStatus, s: Strings) {
     if (st.memTotalKb > 0) {
         val used = (st.memTotalKb - st.memFreeKb).coerceAtLeast(0)
         val frac = used.toFloat() / st.memTotalKb
-        SectionCard(s.secMemory, icon = Icons.Outlined.Memory, trailing = {
+        SectionCard(s.secMemory, Modifier.riseIn(1), icon = Icons.Outlined.Memory, trailing = {
             Text("${(frac * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }) {
             LinearProgressIndicator(
@@ -144,8 +154,18 @@ private fun StatusContent(st: RouterStatus, s: Strings) {
     }
 
     // CPU, laid out like Memory: busy % with a bar, load averages below
-    SectionCard(s.secCpu, icon = Icons.Outlined.Speed, trailing = {
-        st.cpuUsage?.let { Text("${(it * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
+    SectionCard(s.secCpu, Modifier.riseIn(2), icon = Icons.Outlined.Speed, trailing = {
+        // busy % and, when the router reports it, the temperature beside it: "4% · 67°C"
+        val warm = warmTextColor()
+        val f = useFahrenheit()
+        val text = buildAnnotatedString {
+            st.cpuUsage?.let { append("${(it * 100).toInt()}%") }
+            st.cpuTempC?.let { c ->
+                if (st.cpuUsage != null) append(" · ")
+                withStyle(SpanStyle(color = warm)) { append(formatTemp(c, f)) }
+            }
+        }
+        if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     }) {
         st.cpuUsage?.let { u ->
             LinearProgressIndicator(
@@ -155,8 +175,9 @@ private fun StatusContent(st: RouterStatus, s: Strings) {
             )
         }
         InfoRow(s.loadAvg, st.load)
+        if (st.cpuTempC != null) CpuTempHistory()
     }
-    SectionCard(s.secWan, icon = Icons.Outlined.Public) {
+    SectionCard(s.secWan, Modifier.riseIn(3), icon = Icons.Outlined.Public) {
         InfoRow(s.ipAddress, if (online) st.wanIp else s.notConnected)
         InfoRow(s.connType, st.wanProto.uppercase())
         InfoRow("Gateway", st.wanGateway)
@@ -166,11 +187,13 @@ private fun StatusContent(st: RouterStatus, s: Strings) {
         if (st.dns6.isNotEmpty()) InfoRow("IPv6 DNS", st.dns6)
     }
     // LAN, as on the router's Status > Overview: every bridge with its address and DHCP range
-    SectionCard(s.secLan, icon = Icons.Outlined.Lan) {
+    SectionCard(s.secLan, Modifier.riseIn(4), icon = Icons.Outlined.Lan) {
         InfoRow(s.routerIps, st.lanAddresses.joinToString("\n").ifEmpty { st.lanIp })
         if (st.lanIp6.isNotEmpty()) InfoRow("IPv6", st.lanIp6)
         InfoRow("DHCP", st.dhcpRanges.joinToString("\n"))
     }
+    // WiFi, one card per radio, like "Wireless eth1 (wl0) / 2.4 GHz" on the router's Overview
+    st.radios.forEachIndexed { i, r -> WifiRadioCard(r, Modifier.riseIn(5 + i)) }
 }
 
 @Composable

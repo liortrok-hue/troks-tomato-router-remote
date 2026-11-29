@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.troks.tomatorouters.data.NO_MAC
 import com.troks.tomatorouters.data.RouterApi
 import com.troks.tomatorouters.data.StaticLease
 import com.troks.tomatorouters.data.isIp
@@ -83,7 +84,7 @@ fun LeaseDialog(
                 if (macEditable) {
                     FormField(m.macAddress, mac, { mac = it }, hint = "AA:BB:CC:DD:EE:FF", isError = mac.isNotEmpty() && !macOk)
                 } else {
-                    InfoRow(m.macAddress, "‎" + initial.mac)
+                    InfoRow(m.macAddress, if (initial.mac == NO_MAC) m.noMac else "‎" + initial.mac)
                 }
                 FormField(
                     s.ipAddress, ip, { ip = it.trim() },
@@ -92,7 +93,8 @@ fun LeaseDialog(
                     hint = if (ipTaken) m.ipInUse else "192.168.1.x",
                 )
                 FormField(m.hostname, name, { name = it.trim() }, hint = m.hostnameHint, isError = !nameOk)
-                SwitchRow(m.bindArp, bind, { bind = it }, subtitle = m.bindArpDesc)
+                // binding an address to the empty MAC would make it unusable
+                if (macEditable || initial.mac != NO_MAC) SwitchRow(m.bindArp, bind, { bind = it }, subtitle = m.bindArpDesc)
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
@@ -170,7 +172,7 @@ fun StaticIpPage(api: RouterApi, toast: (String) -> Unit, onBack: () -> Unit) {
     if (deleting >= 0) {
         val l = leases?.getOrNull(deleting)
         if (l == null) deleting = -1 else ConfirmDialog(
-            text = m.removeReservationConfirm(l.hostname.ifBlank { l.mac }),
+            text = m.removeReservationConfirm(l.hostname.ifBlank { ltr(l.mac) }),
             confirmLabel = m.delete,
             onDismiss = { deleting = -1 },
             onConfirm = {
@@ -196,7 +198,7 @@ private fun LeaseCard(l: StaticLease, onEdit: () -> Unit, onDelete: () -> Unit) 
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 Text(l.hostname.ifBlank { s.unknownDevice }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("‎${l.ip}", style = MaterialTheme.typography.bodyMedium, color = cs.primary)
-                Text("‎" + l.macs.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Text(if (l.mac == NO_MAC) s.m.noMac else "‎" + l.macs.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
             IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, s.m.editLease) }
             IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, s.m.delete, tint = cs.error) }

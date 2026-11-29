@@ -96,9 +96,10 @@ class DemoShell(
         tick()
         val c = command
         return when {
+            "echo @@nearby" in c -> "@@nearby\n" + radiosOut() + nearbyOut()
             "echo @@arp" in c -> devicesOut()
             "echo @@name" in c -> statusOut()
-            "echo @@wanstate" in c -> "@@wanstate\nup\n@@uptime\n${1_209_600 + (System.nanoTime() - start) / 1_000_000_000}.42 2400000.00"
+            "echo @@wanstate" in c -> "@@wanstate\nup\n@@uptime\n${1_209_600 + (System.nanoTime() - start) / 1_000_000_000}.42 2400000.00\n@@cputemp\n${demoCpuTemp()}"
             "rstats-speed.js" in c -> demoSpeedOut()
             "rstats-history.js" in c -> demoHistoryOut()
             "nvram get log_file)" in c -> demoLogOut()
@@ -195,7 +196,57 @@ class DemoShell(
             |br0|10.0.0.1|255.255.255.0|dhcp|10.0.0.100|10.0.0.199
             @@wanstate
             up
-        """.trimIndent()
+            @@cputemp
+            ${demoCpuTemp()}
+        """.trimIndent() + "\n" + radiosOut()
+    }
+
+    /** A CPU that slowly warms up and cools down, so the temperature graph has something to show. */
+    private fun demoCpuTemp(): Int = 58 + (6 * kotlin.math.sin(System.currentTimeMillis() / 600_000.0)).toInt() + Random.nextInt(2)
+
+    private fun radiosOut(): String {
+        val sb = StringBuilder()
+        for (u in 0..1) {
+            val ifn = nvram["wl${u}_ifname"] ?: continue
+            sb.append("@@radio$u\nifname=$ifn\nssid=${nvram["wl${u}_ssid"]}\nradio=${nvram["wl${u}_radio"]}\n")
+            sb.append("nband=${nvram["wl${u}_nband"]}\nmode=ap\nnet=mixed\nsec=${nvram["wl${u}_security_mode"]}\ncrypto=aes\nclosed=0\n")
+            sb.append("mac=00:90:4C:1$u:AB:CD\n")
+            if (nvram["wl${u}_radio"] != "0") {
+                sb.append("up=1\nchanspec=${if (u == 0) "6u (0x1904)" else "36/80 (0xe02a)"}\nrate=${if (u == 0) "300 Mbps" else "1300 Mbps"}\n")
+                sb.append("tempsense=${if (u == 0) 64 else 70} (0x40)\nclients=${devices.count { it.wlIf == ifn && it.mac !in blocked }}\n")
+            }
+        }
+        return sb.toString()
+    }
+
+    /** What `wl scanresults` would list around the demo router, for the WiFi tab. */
+    private fun nearbyOut(): String {
+        fun net(ssid: String, bssid: String, rssi: Int, chan: String, spec: String, prim: Int, sec: String) =
+            "SSID: \"$ssid\"\nMode: Managed\tRSSI: $rssi dBm\tSNR: 0 dB\tnoise: -92 dBm\tFlags: RSSI on-channel\tChannel: $chan\n" +
+                "BSSID: $bssid\tCapability: ESS ${if (sec == "open") "" else "WEP "}ShortSlot\n" +
+                (when (sec) {
+                    "wpa2" -> "RSN:\n\tAKM Suites(1): WPA-PSK\n"
+                    "wpa3" -> "RSN:\n\tAKM Suites(2): WPA-PSK Unknown-RSN(#8)\n"
+                    else -> ""
+                }) +
+                "Chanspec: $spec\nPrimary channel: $prim\n\n"
+        val sb = StringBuilder()
+        if (nvram["wl0_radio"] != "0") {
+            sb.append("@@scan0\n")
+            sb.append(net("Levi_Home", "02:1A:11:F0:00:01", -77, "6", "2.4GHz channel 6 20MHz (0x1006)", 6, "wpa2"))
+            sb.append(net("HOT-Box-21", "02:1A:11:F0:00:02", -68, "1", "2.4GHz channel 1 20MHz (0x1001)", 1, "wpa2"))
+            sb.append(net("Bezeq-Fiber", "02:1A:11:F0:00:03", -72, "11l", "2.4GHz channel 9 40MHz (0x1809)", 11, "wpa3"))
+            sb.append(net("", "02:1A:11:F0:00:04", -79, "6", "2.4GHz channel 6 20MHz (0x1006)", 6, "wpa2"))
+            sb.append(net("Galaxy A54", "02:1A:11:F0:00:05", -83, "9", "2.4GHz channel 9 20MHz (0x1009)", 9, "wpa2"))
+            sb.append(net("Cafe Guest", "02:1A:11:F0:00:06", -86, "11", "2.4GHz channel 11 20MHz (0x100b)", 11, "open"))
+        }
+        if (nvram["wl1_radio"] != "0") {
+            sb.append("@@scan1\n")
+            sb.append(net("Partner-5G", "02:1A:11:F0:00:07", -74, "36/80", "5GHz channel 42 80MHz (0xe02a)", 36, "wpa2"))
+            sb.append(net("Levi_Home_5G", "02:1A:11:F0:00:08", -81, "149/80", "5GHz channel 155 80MHz (0xe09b)", 149, "wpa2"))
+            sb.append(net("HOT-Box-21-5G", "02:1A:11:F0:00:09", -84, "44/80", "5GHz channel 42 80MHz (0xe12a)", 44, "wpa3"))
+        }
+        return sb.toString()
     }
 
     private fun devicesOut(): String {
@@ -209,6 +260,7 @@ class DemoShell(
         devices.filter { it.wlIf != null && it.mac !in blocked }.forEach { d -> sb.append("${if (tomato64) t64If(d.wlIf) else d.wlIf} ${d.mac} ${d.rssi}\n") }
         sb.append("@@blocked\n")
         blocked.forEach { sb.append("MAC $it\n") }
+        sb.append("@@lanip\n").append(nvram["lan_ipaddr"]).append('\n')
         sb.append("@@static\n").append(nvram["dhcpd_static"]).append('\n')
         return sb.toString()
     }

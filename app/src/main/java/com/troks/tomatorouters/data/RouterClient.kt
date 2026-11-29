@@ -18,6 +18,7 @@ import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.X509TrustManager
@@ -39,10 +40,19 @@ data class RouterConfig(
 }
 
 /** Error kinds; the UI turns them into text in the selected language. */
-enum class Err { AUTH, NOT_TOMATO, HTTP, HTTPS, BAD_RESPONSE, BAD_MAC, BAD_SSID, BAD_WIFI_PASS, BAD_HOST, BAD_VALUE, IP_IN_USE }
+enum class Err {
+    AUTH, NOT_TOMATO, HTTP, HTTPS, BAD_RESPONSE, BAD_MAC, BAD_SSID, BAD_WIFI_PASS, BAD_HOST, BAD_VALUE, IP_IN_USE,
+    /** The connection broke while a change was being sent: it may or may not have been applied. */
+    MAYBE_APPLIED,
+}
 
 class RouterException(val err: Err, val detail: String? = null) :
     IOException(err.name + (detail?.let { ": $it" } ?: ""))
+
+/** Marks (as a suppressed exception) a request that failed before any of it left the phone. */
+private class NotSent : IOException()
+
+fun wasNotSent(e: Throwable) = e.suppressed.any { it is NotSent }
 
 class CertChangedException(val seen: String) : IOException("certificate changed")
 
@@ -57,6 +67,9 @@ class CertChangedException(val seen: String) : IOException("certificate changed"
 /** Anything that can run a shell command on a router: the real one, or the demo. */
 interface RouterShell {
     suspend fun shell(command: String): String
+
+    /** A command that only reads (or is harmless to run twice), so it may be repeated if the connection breaks. */
+    suspend fun read(command: String): String = shell(command)
 }
 
 /**
@@ -104,6 +117,11 @@ class RouterClient(
                         .build()
                 )
             }
+        // runs once a connection is open, right before the request goes out on it
+        b.addNetworkInterceptor { chain ->
+            chain.request().tag(AtomicBoolean::class.java)?.set(true)
+            chain.proceed(chain.request())
+        }
         if (config.https) {
             // Routers use self-signed certificates, so instead of a CA check we pin the
             // certificate the first time and refuse any different one later.
@@ -117,8 +135,8 @@ class RouterClient(
     }
 
     /** Checks credentials and fetches the http_id token. */
-    suspend fun connect() = withContext(Dispatchers.IO) {
-        val page = get("/status-overview.asp")
+    suspend fun connect(timeoutSeconds: Long = 0) = withContext(Dispatchers.IO) {
+        val page = get("/status-overview.asp", timeoutSeconds)
         httpId = TID_REGEX.find(page)?.value
             ?: throw RouterException(Err.NOT_TOMATO)
     }
@@ -147,24 +165,58 @@ class RouterClient(
         return parseCmdResult(text)
     }
 
-    private fun get(path: String): String =
-        execute(Request.Builder().url(config.baseUrl + path).get().build())
+    private fun get(path: String, timeoutSeconds: Long = 0): String =
+        execute(Request.Builder().url(config.baseUrl + path).get().build(), timeoutSeconds)
 
-    private fun execute(req: Request): String {
+    /** Gives up on every request still running (the app moved to another address). */
+    fun cancelAll() {
+        http.dispatcher.cancelAll()
+        http.connectionPool.evictAll()
+    }
+
+    /** Idle connections from a network the phone has left are useless. */
+    fun dropIdleConnections() = http.connectionPool.evictAll()
+
+    private fun execute(request: Request, timeoutSeconds: Long = 0): String {
+        val sent = AtomicBoolean(false)
+        val req = request.newBuilder().tag(AtomicBoolean::class.java, sent).build()
         try {
-            http.newCall(req).execute().use { r ->
+            val call = http.newCall(req)
+            if (timeoutSeconds > 0) call.timeout().timeout(timeoutSeconds, TimeUnit.SECONDS)
+            call.execute().use { r ->
                 if (r.code == 401) throw RouterException(Err.AUTH)
                 if (!r.isSuccessful) throw RouterException(Err.HTTP, r.code.toString())
                 return r.body.string()
             }
-        } catch (e: SSLException) {
+        } catch (e: IOException) {
+            if (!sent.get()) e.addSuppressed(NotSent())
+            if (e !is SSLException) throw e
             val cause = generateSequence<Throwable>(e) { it.cause }.firstOrNull { it is CertChangedException }
             if (cause != null) throw cause as CertChangedException
-            throw RouterException(Err.HTTPS, e.message ?: e.javaClass.simpleName)
+            throw RouterException(Err.HTTPS, e.message ?: e.javaClass.simpleName).also { if (!sent.get()) it.addSuppressed(NotSent()) }
         }
     }
 
     companion object {
+        /**
+         * How a router answers without a password (its login prompt carries the router's name), to
+         * recognize it before sending the password over plain HTTP; null when there's no such answer.
+         */
+        suspend fun signature(ep: Endpoint): String? = withContext(Dispatchers.IO) {
+            try {
+                val client = OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS)
+                    .followRedirects(false).build()
+                val url = RouterConfig(ep.host, ep.port, ep.https, "", "").baseUrl + "/"
+                client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { r ->
+                    r.header("WWW-Authenticate")?.let { "${r.code}|${r.header("Server")}|$it" }
+                }
+            } catch (e: IOException) {
+                null
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+        }
+
         private val TID_REGEX = Regex("TID[0-9a-fA-F]{4,}")
 
         /** Lets the router (and its logs) tell the app apart from a web browser. */

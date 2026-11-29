@@ -1,12 +1,39 @@
 package com.troks.tomatorouters.ui
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.ScrollState
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.material.icons.outlined.KeyboardDoubleArrowLeft
+import androidx.compose.material.icons.outlined.KeyboardDoubleArrowRight
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -46,6 +73,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -173,17 +201,177 @@ fun DropdownField(
     }
 }
 
+/**
+ * Segmented buttons that fill the width. When the labels don't fit (large text size, long
+ * translations), every segment gets the width of the longest label and the row scrolls
+ * sideways instead of cutting the text, keeping the selected segment in view.
+ */
 @Composable
-fun SegmentedChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+fun SegmentedChoice(
+    options: List<String>,
+    selected: Int,
+    /** optional icon per segment (the selected one shows a check mark instead) */
+    icons: List<ImageVector>? = null,
+    onSelect: (Int) -> Unit,
+) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    // segment = label + 12dp padding on each side + border, plus the check mark when it's shown
+    val extra = 24.dp + 4.dp + (if (icons != null || options.size < 3) 26.dp else 0.dp)
+    val segment = with(density) {
+        val widest = options.maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } ?: 0
+        maxOf(widest.toDp() + extra, 58.dp)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val needed = segment * options.size
+        if (needed <= maxWidth) {
+            SegmentedRow(options, selected, icons, onSelect, Modifier.fillMaxWidth())
+        } else {
+            val scroll = rememberScrollState()
+            val view = maxWidth
+            // bring the selected segment to the middle (also on first show)
+            LaunchedEffect(selected, needed, view) {
+                val target = with(density) { (segment * selected - (view - segment) / 2).toPx() }
+                scroll.animateScrollTo(target.toInt().coerceIn(0, scroll.maxValue))
+            }
+            HintedScroll(scroll, segment) {
+                SegmentedRow(options, selected, icons, onSelect, Modifier.width(needed))
+            }
+        }
+    }
+}
+
+/**
+ * Horizontal scroll with hints: a side that has more content fades out and shows a « / » mark,
+ * and tapping the mark slides by [step]. Nothing is shown when everything fits.
+ */
+@Composable
+fun HintedScroll(scroll: ScrollState, step: Dp, content: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val moreAtStart = scroll.value > 0
+    val moreAtEnd = scroll.value < scroll.maxValue
+    val fadeLeft = if (rtl) moreAtEnd else moreAtStart
+    val fadeRight = if (rtl) moreAtStart else moreAtEnd
+    val stepPx = with(LocalDensity.current) { step.toPx() }
+    Box(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    val f = 64.dp.toPx()
+                    // fully clear under the « / » mark, then fading back in
+                    if (fadeLeft) drawRect(
+                        Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = f),
+                        size = Size(f, size.height), blendMode = BlendMode.DstIn,
+                    )
+                    if (fadeRight) drawRect(
+                        Brush.horizontalGradient(0f to Color.Black, 0.55f to Color.Transparent, 1f to Color.Transparent, startX = size.width - f, endX = size.width),
+                        topLeft = Offset(size.width - f, 0f), size = Size(f, size.height), blendMode = BlendMode.DstIn,
+                    )
+                }
+                .horizontalScroll(scroll),
+        ) { content() }
+        if (moreAtStart) ScrollMark(
+            if (rtl) Icons.Outlined.KeyboardDoubleArrowRight else Icons.Outlined.KeyboardDoubleArrowLeft,
+            Modifier.align(Alignment.CenterStart),
+        ) { scope.launch { scroll.animateScrollBy(-stepPx) } }
+        if (moreAtEnd) ScrollMark(
+            if (rtl) Icons.Outlined.KeyboardDoubleArrowLeft else Icons.Outlined.KeyboardDoubleArrowRight,
+            Modifier.align(Alignment.CenterEnd),
+        ) { scope.launch { scroll.animateScrollBy(stepPx) } }
+    }
+}
+
+/** A row of chips that slides sideways, with the « / » hints of [HintedScroll]. */
+@Composable
+fun ChipRow(content: @Composable RowScope.() -> Unit) {
+    HintedScroll(rememberScrollState(), 120.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+/**
+ * A single-choice row of chips, each with an icon and its own frame (the selected one framed
+ * in the theme color). With [fill] the chips share the full width equally; otherwise they keep
+ * their size and the row slides sideways when they don't fit.
+ */
+@Composable
+fun ChipChoice(
+    options: List<String>,
+    icons: List<ImageVector>,
+    selected: Int,
+    fill: Boolean = false,
+    onSelect: (Int) -> Unit,
+) {
+    @Composable
+    fun chip(i: Int, modifier: Modifier) = FilterChip(
+        selected = selected == i,
+        onClick = { onSelect(i) },
+        // in fill mode the icon goes inside the label, so icon and text are centered together
+        label = {
+            if (fill) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(icons[i], null, Modifier.size(FilterChipDefaults.IconSize))
+                Spacer(Modifier.width(8.dp))
+                Text(options[i], maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else Text(options[i], maxLines = 1)
+        },
+        leadingIcon = if (fill) null else ({ Icon(icons[i], null, Modifier.size(FilterChipDefaults.IconSize)) }),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected == i,
+            selectedBorderColor = MaterialTheme.colorScheme.primary,
+            selectedBorderWidth = 1.dp,
+        ),
+        modifier = modifier,
+    )
+    if (fill) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.indices.forEach { chip(it, Modifier.weight(1f)) }
+        }
+    } else {
+        ChipRow { options.indices.forEach { chip(it, Modifier) } }
+    }
+}
+
+@Composable
+private fun ScrollMark(icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .size(40.dp)
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun SegmentedRow(
+    options: List<String>,
+    selected: Int,
+    icons: List<ImageVector>?,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier.height(IntrinsicSize.Max)) {
         options.forEachIndexed { i, label ->
             SegmentedButton(
                 selected = selected == i,
                 onClick = { onSelect(i) },
                 shape = segmentShape(i, options.size),
+                // all segments as tall as the tallest one (Arabic text is taller at large sizes)
+                modifier = Modifier.fillMaxHeight(),
                 // with 3+ segments the check mark leaves too little room for labels like "HTTP + HTTPS";
                 // the selected segment is still clearly filled
-                icon = if (options.size >= 3) ({}) else ({ SegmentedButtonDefaults.Icon(selected == i) }),
+                icon = when {
+                    icons != null -> ({ SegmentedButtonDefaults.Icon(active = selected == i) { Icon(icons[i], null, Modifier.size(SegmentedButtonDefaults.IconSize)) } })
+                    options.size >= 3 -> ({})
+                    else -> ({ SegmentedButtonDefaults.Icon(selected == i) })
+                },
             ) { SegmentLabel(label) }
         }
     }

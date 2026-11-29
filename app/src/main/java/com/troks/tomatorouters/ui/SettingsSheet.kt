@@ -70,40 +70,24 @@ fun SettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Text(s.settings, style = MaterialTheme.typography.headlineSmall)
 
             SettingLabel(s.language)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                AppLanguage.entries.forEachIndexed { i, lang ->
-                    SegmentedButton(
-                        selected = vm.language == lang,
-                        onClick = { vm.changeLanguage(lang) },
-                        shape = segmentShape(i, AppLanguage.entries.size),
-                        icon = {},
-                    ) { SegmentLabel(lang.label) }
-                }
-            }
+            // both rows slide sideways when the labels don't fit (large text size)
+            SegmentedChoice(
+                AppLanguage.entries.map { it.label },
+                AppLanguage.entries.indexOf(vm.language),
+            ) { vm.changeLanguage(AppLanguage.entries[it]) }
 
             SettingLabel(s.theme)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ThemeMode.entries.forEachIndexed { i, mode ->
-                    SegmentedButton(
-                        selected = vm.themeMode == mode,
-                        onClick = { vm.changeTheme(mode) },
-                        shape = segmentShape(i, ThemeMode.entries.size),
-                        icon = {
-                            SegmentedButtonDefaults.Icon(active = vm.themeMode == mode) {
-                                Icon(
-                                    when (mode) {
-                                        ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
-                                        ThemeMode.LIGHT -> Icons.Outlined.LightMode
-                                        ThemeMode.DARK -> Icons.Outlined.DarkMode
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.padding(0.dp),
-                                )
-                            }
-                        },
-                    ) { SegmentLabel(mode.label(s)) }
-                }
-            }
+            SegmentedChoice(
+                ThemeMode.entries.map { it.label(s) },
+                ThemeMode.entries.indexOf(vm.themeMode),
+                icons = ThemeMode.entries.map { mode ->
+                    when (mode) {
+                        ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
+                        ThemeMode.LIGHT -> Icons.Outlined.LightMode
+                        ThemeMode.DARK -> Icons.Outlined.DarkMode
+                    }
+                },
+            ) { vm.changeTheme(ThemeMode.entries[it]) }
 
             SettingLabel(s.textSize)
             Text(s.textSizeDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -145,12 +129,6 @@ fun SettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             }
-            Text(
-                paletteTitle(vm.language),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             PalettePicker(vm.language, if (vm.dynamicColor && dynamicColorSupported) null else vm.palette, vm::changePalette)
             }
 

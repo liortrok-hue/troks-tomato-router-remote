@@ -26,6 +26,41 @@ data class RouterStatus(
     val dns6: String = "",
     /** CPU busy share over a 1 s sample (0..1), or null if it couldn't be measured. */
     val cpuUsage: Float?,
+    /** CPU temperature in °C, null when the router doesn't report one. */
+    val cpuTempC: Int? = null,
+    /** One per WiFi radio, as in the router's Overview ("Wireless eth1 (wl0) / 2.4 GHz"). */
+    val radios: List<RadioInfo> = emptyList(),
+)
+
+/** A WiFi radio and its main network, live from the driver where possible. */
+data class RadioInfo(
+    /** wl unit (FreshTomato) or phy number (Tomato64) */
+    val unit: Int,
+    val tomato64: Boolean,
+    val ifname: String,
+    val ssid: String,
+    val enabled: Boolean,
+    /** "2.4GHz", "5GHz", "6GHz" */
+    val band: String,
+    /** ap, sta, wet, wds, psta... */
+    val mode: String,
+    /** FreshTomato wlN_net_mode (mixed, n-only...), empty on Tomato64 */
+    val netMode: String,
+    /** wlN_security_mode or the Tomato64 encryption value */
+    val security: String,
+    val crypto: String,
+    /** null when unknown */
+    val broadcast: Boolean?,
+    val mac: String,
+    /** The channel clients use (control channel); null when the radio is off or it is unknown. */
+    val channel: Int?,
+    val widthMhz: Int?,
+    /** Middle of the occupied band, in channel numbers (e.g. 42 for 36/80). */
+    val centerChannel: Double?,
+    /** Current rate as the driver prints it ("1300 Mbps"), empty when unknown */
+    val rate: String,
+    val clients: Int,
+    val tempC: Int?,
 )
 
 /** Internet (WAN) link state, as the router's own Overview reports it under WAN > Status. */
@@ -70,6 +105,133 @@ private val IPV6_SH = """
     fi
 """.trimIndent()
 
+/**
+ * Every WiFi radio for the Overview, as "@@radioN" sections of key=value lines (needs DETECT_T64 first).
+ * FreshTomato: settings from nvram wlN_*, and from the driver while the radio is up: the channel in
+ * use (`wl chanspec`: "6", "6u", "36/80"), rate, associated clients and the radio's temperature
+ * (`wl phy_tempsense`, converted like the router's Overview does: value / 2 + 20).
+ * Tomato64: the first interface of every phy, channel from `iw dev info`, temperature from hwmon.
+ */
+private val RADIOS_SH = """
+    if [ -n "${'$'}T64" ]; then
+      for p in 0 1 2 3 4 5 6 7; do
+        [ ${'$'}p -ge ${'$'}T64N ] && break
+        [ -z "${'$'}(nvram get wifi_phy${'$'}{p}_ifaces)" ] && continue
+        t=wifi_phy${'$'}{p}iface0; i=${'$'}(nvram get ${'$'}{t}_ifname); [ -z "${'$'}i" ] && i=phy${'$'}p-ap0
+        echo "@@radio${'$'}p"; echo "t64=1"; echo "ifname=${'$'}i"
+        echo "ssid=${'$'}(nvram get ${'$'}{t}_essid)"; echo "radio=${'$'}(nvram get ${'$'}{t}_enable)"
+        echo "nband=${'$'}(nvram get wifi_phy${'$'}{p}_band)"; echo "mode=${'$'}(nvram get ${'$'}{t}_mode)"
+        echo "sec=${'$'}(nvram get ${'$'}{t}_encryption)"; echo "hidden=${'$'}(nvram get ${'$'}{t}_hidden)"
+        echo "mac=${'$'}(cat /sys/class/net/${'$'}i/address 2>/dev/null)"
+        echo "iw=${'$'}(iw dev ${'$'}i info 2>/dev/null | grep -m1 channel)"
+        echo "temp=${'$'}(cat /sys/class/ieee80211/phy${'$'}p/hwmon*/temp1_input 2>/dev/null | head -n1)"
+        echo "clients=${'$'}(iw dev ${'$'}i station dump 2>/dev/null | grep -c '^Station')"
+      done
+    else
+      for u in 0 1 2 3; do
+        i=${'$'}(nvram get wl${'$'}{u}_ifname); [ -z "${'$'}i" ] && continue
+        echo "@@radio${'$'}u"; echo "ifname=${'$'}i"
+        echo "ssid=${'$'}(nvram get wl${'$'}{u}_ssid)"; echo "radio=${'$'}(nvram get wl${'$'}{u}_radio)"
+        echo "nband=${'$'}(nvram get wl${'$'}{u}_nband)"; echo "mode=${'$'}(nvram get wl${'$'}{u}_mode)"
+        echo "net=${'$'}(nvram get wl${'$'}{u}_net_mode)"; echo "sec=${'$'}(nvram get wl${'$'}{u}_security_mode)"
+        echo "crypto=${'$'}(nvram get wl${'$'}{u}_crypto)"; echo "closed=${'$'}(nvram get wl${'$'}{u}_closed)"
+        echo "mac=${'$'}(nvram get wl${'$'}{u}_hwaddr)"
+        if [ "${'$'}(wl -i ${'$'}i isup 2>/dev/null)" = 1 ]; then
+          echo "up=1"
+          echo "chanspec=${'$'}(wl -i ${'$'}i chanspec 2>/dev/null)"; echo "rate=${'$'}(wl -i ${'$'}i rate 2>/dev/null)"
+          echo "tempsense=${'$'}(wl -i ${'$'}i phy_tempsense 2>/dev/null)"
+          echo "clients=${'$'}(wl -i ${'$'}i assoclist 2>/dev/null | wc -l)"
+        fi
+      done
+    fi
+""".trimIndent()
+
+/** "36/80 (0xe02a)" -> channel 36, 80 MHz, centre 42; "6u" -> 6, 40 MHz, centre 4; "6" -> 6, 20 MHz. */
+internal fun parseChanspec(text: String): Triple<Int, Int, Double>? {
+    val m = Regex("""^(?:6g)?(\d+)(?:([lu])|/(\d+))?""").find(text.trim()) ?: return null
+    val ch = m.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+    val side = m.groupValues[2]
+    val w = m.groupValues[3].toIntOrNull()
+    return when {
+        side == "l" -> Triple(ch, 40, ch + 2.0)
+        side == "u" -> Triple(ch, 40, ch - 2.0)
+        w == null || w <= 20 -> Triple(ch, 20, ch.toDouble())
+        else -> Triple(ch, w, wideCenter(ch, w))
+    }
+}
+
+/** Centre of the 40/80/160 MHz block a 5 GHz control channel belongs to. */
+private fun wideCenter(ch: Int, w: Int): Double {
+    val centers = when (w) {
+        40 -> listOf(38, 46, 54, 62, 102, 110, 118, 126, 134, 142, 151, 159, 167, 175)
+        80 -> listOf(42, 58, 106, 122, 138, 155, 171)
+        else -> listOf(50, 114, 163)
+    }
+    return centers.minByOrNull { kotlin.math.abs(it - ch) }?.toDouble() ?: ch.toDouble()
+}
+
+/** Tomato64 `iw dev info`: "channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz". */
+internal fun parseIwChannel(text: String): Triple<Int, Int, Double>? {
+    val ch = Regex("""channel (\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+    val w = Regex("""width: (\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 20
+    val c1 = Regex("""center1: (\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull()
+    val center = when {
+        c1 == null -> ch.toDouble()
+        c1 < 3000 -> (c1 - 2407) / 5.0
+        c1 < 5935 -> (c1 - 5000) / 5.0
+        else -> (c1 - 5950) / 5.0
+    }
+    return Triple(ch, w, center)
+}
+
+internal fun parseRadios(sections: Map<String, String>): List<RadioInfo> = sections.mapNotNull { (id, body) ->
+    val unit = Regex("^radio(\\d)$").find(id)?.groupValues?.get(1)?.toInt() ?: return@mapNotNull null
+    val kv = body.lines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=').trim() }
+    val t64 = kv["t64"] == "1"
+    val up = if (t64) kv["radio"] == "1" else kv["up"] == "1"
+    val chan = if (!up) null else if (t64) parseIwChannel(kv["iw"].orEmpty()) else parseChanspec(kv["chanspec"].orEmpty())
+    val temp = if (t64) {
+        kv["temp"]?.toIntOrNull()?.let { it / 1000 }
+    } else {
+        // "68 (0x44)", or "wl: Not up"
+        Regex("""^\d+""").find(kv["tempsense"].orEmpty())?.value?.toIntOrNull()?.takeIf { it > 0 }?.let { it / 2 + 20 }
+    }
+    RadioInfo(
+        unit = unit,
+        tomato64 = t64,
+        ifname = kv["ifname"].orEmpty(),
+        ssid = kv["ssid"].orEmpty(),
+        enabled = up,
+        band = RouterApi.bandName(kv["nband"].orEmpty()),
+        mode = kv["mode"].orEmpty().ifEmpty { "ap" },
+        netMode = kv["net"].orEmpty(),
+        security = kv["sec"].orEmpty(),
+        crypto = kv["crypto"].orEmpty(),
+        broadcast = if (t64) kv["hidden"]?.takeIf { it.isNotEmpty() }?.let { it != "1" } else kv["closed"]?.takeIf { it.isNotEmpty() }?.let { it == "0" },
+        mac = kv["mac"].orEmpty().uppercase(),
+        channel = chan?.first,
+        widthMhz = chan?.second,
+        centerChannel = chan?.third,
+        rate = kv["rate"].orEmpty().takeIf { it.isNotEmpty() && it[0].isDigit() }.orEmpty(),
+        clients = kv["clients"]?.toIntOrNull() ?: 0,
+        tempC = temp?.takeIf { it in 1..150 },
+    )
+}
+
+/**
+ * CPU temperature, digits only: /proc/dmu/temperature (Broadcom ARM, "CPU temperature: 67°C" with a
+ * non-UTF-8 degree sign that must not reach the app) or a thermal zone in milli-°C (Tomato64 / x86).
+ */
+private const val CPU_TEMP_SH =
+    "{ head -n1 /proc/dmu/temperature 2>/dev/null || cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null; } | tr -cd '0-9\\n'"
+
+/** Degrees from the CPU temperature output (milli-°C when it's that large), null if none or nonsense. */
+internal fun parseCpuTemp(text: String?): Int? {
+    val n = Regex("""\d+""").find(text.orEmpty())?.value?.toIntOrNull() ?: return null
+    val c = if (n > 1000) n / 1000 else n
+    return c.takeIf { it in 1..150 }
+}
+
 private fun parseWanState(s: String?) = when (s?.trim()) {
     "up" -> WanState.UP
     "connecting" -> WanState.CONNECTING
@@ -90,7 +252,16 @@ data class Device(
     val staticIp: String? = null,
     /** Connected right now: associated to WiFi, or a live ARP entry on the router. */
     val online: Boolean = true,
-)
+) {
+    /** A reservation with no MAC set on the router: only a reserved address, not a real device. */
+    val noMac get() = mac == NO_MAC
+
+    /** Identifies the entry in the list; reservations without a MAC all share [NO_MAC], so the address is added. */
+    val key get() = if (noMac) "$mac $ip" else mac
+}
+
+/** How the router stores a reservation whose MAC is "(unset)". Many reservations can share it. */
+const val NO_MAC = "00:00:00:00:00:00"
 
 data class WifiNetwork(
     /** nvram prefix of this network: "wl0" on FreshTomato, "wifi_phy0iface0" on Tomato64 */
@@ -111,7 +282,7 @@ data class WifiNetwork(
 class RouterApi(val client: RouterShell) {
 
     suspend fun status(): RouterStatus {
-        val out = client.shell(
+        val out = client.read(
             """
             echo @@name; nvram get router_name
             echo @@model; nvram get t_model_name
@@ -126,7 +297,8 @@ class RouterApi(val client: RouterShell) {
             echo @@dns; if [ "${'$'}(nvram get wan_dns_auto)" = 1 ]; then nvram get wan_get_dns; else nvram get wan_dns; [ "${'$'}(nvram get wan_addget)" = 1 ] && nvram get wan_get_dns; fi
             echo @@lanip; nvram get lan_ipaddr
             echo @@lans; for i in "" 1 2 3; do echo "${'$'}i|${'$'}(nvram get lan${'$'}{i}_ifname)|${'$'}(nvram get lan${'$'}{i}_ipaddr)|${'$'}(nvram get lan${'$'}{i}_netmask)|${'$'}(nvram get lan${'$'}{i}_proto)|${'$'}(nvram get dhcpd${'$'}{i}_startip)|${'$'}(nvram get dhcpd${'$'}{i}_endip)"; done
-            """.trimIndent() + "\n" + IPV6_SH + "\necho @@wanstate\n" + WAN_STATE_SH
+            """.trimIndent() + "\n" + IPV6_SH + "\necho @@wanstate\n" + WAN_STATE_SH +
+                "\necho @@cputemp\n" + CPU_TEMP_SH + "\n" + DETECT_T64 + "\n" + RADIOS_SH
         )
         val s = sections(out)
         val mem = s["mem"].orEmpty().lines().associate { line ->
@@ -156,20 +328,28 @@ class RouterApi(val client: RouterShell) {
             lanIp6 = s["v6lan"].orEmpty().trim().substringBefore('/'),
             dns6 = s["v6dns"].orEmpty().split(Regex("\\s+")).filter { ':' in it }.distinct().take(2).joinToString("\n"),
             cpuUsage = parseCpuUsage(s["cpu"]),
+            cpuTempC = parseCpuTemp(s["cputemp"]),
+            radios = parseRadios(s).sortedBy { it.unit },
         )
     }
 
     /** Light poll for the top bar's status pill. */
-    suspend fun wanState(): WanState = pulse().first
+    suspend fun wanState(): WanState = pulse().wan
 
-    /** Light poll for the header: internet status + router uptime in seconds (null if unknown). */
-    suspend fun pulse(): Pair<WanState, Long?> {
-        val s = sections(client.shell("echo @@wanstate\n$WAN_STATE_SH\necho @@uptime; cat /proc/uptime"))
-        return parseWanState(s["wanstate"]) to s["uptime"]?.substringBefore(' ')?.substringBefore('.')?.trim()?.toLongOrNull()
+    class Pulse(val wan: WanState, val uptime: Long?, val cpuTempC: Int?)
+
+    /** Light poll for the header: internet status, router uptime in seconds and CPU temperature (null if unknown). */
+    suspend fun pulse(): Pulse {
+        val s = sections(client.read("echo @@wanstate\n$WAN_STATE_SH\necho @@uptime; cat /proc/uptime\necho @@cputemp\n$CPU_TEMP_SH"))
+        return Pulse(
+            parseWanState(s["wanstate"]),
+            s["uptime"]?.substringBefore(' ')?.substringBefore('.')?.trim()?.toLongOrNull(),
+            parseCpuTemp(s["cputemp"]),
+        )
     }
 
     suspend fun devices(): List<Device> {
-        val out = client.shell(
+        val out = client.read(
             """
             $DETECT_T64
             echo @@arp; cat /proc/net/arp
@@ -181,6 +361,7 @@ class RouterApi(val client: RouterShell) {
             echo @@wl
             ${WL_CLIENTS_SH.replace("\n", "\n            ")}
             echo @@blocked; iptables -L $BLOCK_CHAIN -n 2>/dev/null | grep -o 'MAC [0-9A-Fa-f:]*'
+            echo @@lanip; nvram get lan_ipaddr
             echo @@static; nvram get dhcpd_static
             """.trimIndent()
         )
@@ -190,20 +371,33 @@ class RouterApi(val client: RouterShell) {
         val ips = linkedMapOf<String, String>()
         val ifaces = mutableMapOf<String, String>()
         val leases = mutableMapOf<String, Long>()
-        val staticIps = mutableMapOf<String, String>()
+        // reservations per MAC: address to name (one MAC can have several)
+        val reserved = mutableMapOf<String, MutableList<Pair<String, String>>>()
+        val unset = mutableListOf<Device>()
         val arpLive = mutableSetOf<String>()
 
         // static DHCP: "MAC<IP<NAME<ARP>MAC<IP<NAME<ARP>..." (MAC may be "a,b")
+        val lanPrefix = s["lanip"].orEmpty().trim().substringBeforeLast('.', "")
         s["static"].orEmpty().split('>').forEach { entry ->
             val f = entry.split('<')
             if (f.size >= 3) {
-                f[0].split(',').forEach { m ->
-                    val mac = normMac(m) ?: return@forEach
-                    if (f[2].isNotBlank()) names[mac] = f[2]
-                    if (f[1].isNotBlank() && !ips.containsKey(mac)) ips[mac] = f[1]
-                    if (f[1].isNotBlank()) staticIps[mac] = f[1]
+                // some builds store only the last octet
+                val ip = if (f[1].isNotEmpty() && f[1].all(Char::isDigit) && lanPrefix.isNotEmpty()) "$lanPrefix.${f[1]}" else f[1]
+                val macs = f[0].split(',').mapNotNull { normMac(it) }.filter { it != NO_MAC }
+                macs.forEach { mac ->
+                    if (ip.isBlank()) { if (f[2].isNotBlank()) names[mac] = f[2] }
+                    else reserved.getOrPut(mac) { mutableListOf() } += ip to f[2]
                 }
+                // no MAC set: each one is an entry of its own, never merged by the empty MAC
+                if (macs.isEmpty() && ip.isNotBlank() && (f[0].isBlank() || NO_MAC in f[0])) unset += Device(
+                    mac = NO_MAC, ip = ip, name = f[2], iface = "", wireless = false, band = null, rssi = null,
+                    leaseExpiresEpoch = null, blocked = false, staticIp = ip, online = false,
+                )
             }
+        }
+        reserved.forEach { (mac, list) ->
+            ips[mac] = list.first().first
+            list.firstOrNull { it.second.isNotBlank() }?.let { names[mac] = it.second }
         }
         // dnsmasq leases: "expiry mac ip hostname clientid"
         s["leases"].orEmpty().lines().forEach { line ->
@@ -224,7 +418,7 @@ class RouterApi(val client: RouterShell) {
             val flags = f.getOrNull(2)?.removePrefix("0x")?.toIntOrNull(16) ?: 0
             if (f.size >= 6 && flags != 0) {
                 val mac = normMac(f[3]) ?: return@forEach
-                if (mac == "00:00:00:00:00:00") return@forEach
+                if (mac == NO_MAC) return@forEach
                 ips[mac] = f[0]
                 ifaces[mac] = f[5]
                 if (flags and 0x4 == 0 || f[0] in alive) arpLive += mac
@@ -246,13 +440,15 @@ class RouterApi(val client: RouterShell) {
 
         // remember who uses WiFi, so they still show as WiFi devices while offline
         DeviceMemory.rememberWireless(wireless.mapValues { (_, w) -> bandOfIf[w.first] })
-        val all = LinkedHashSet<String>().apply { addAll(ips.keys); addAll(wireless.keys); addAll(blocked) }
+        val all = LinkedHashSet<String>().apply { addAll(ips.keys); addAll(wireless.keys); addAll(blocked); remove(NO_MAC) }
         return all.map { mac ->
             val wl = wireless[mac]
+            // with several reservations, the one for the address the device has now
+            val res = reserved[mac]?.let { list -> list.firstOrNull { it.first == ips[mac] } ?: list.first() }
             Device(
                 mac = mac,
                 ip = ips[mac].orEmpty(),
-                name = names[mac].orEmpty(),
+                name = res?.second?.ifBlank { null } ?: names[mac].orEmpty(),
                 iface = wl?.first ?: ifaces[mac].orEmpty(),
                 // on WiFi now; or offline and last seen on WiFi (online but not on WiFi = wired right now)
                 wireless = wl != null || (mac !in arpLive && DeviceMemory.wirelessBand(mac) != null),
@@ -260,10 +456,10 @@ class RouterApi(val client: RouterShell) {
                 rssi = wl?.second,
                 leaseExpiresEpoch = leases[mac],
                 blocked = mac in blocked,
-                staticIp = staticIps[mac],
+                staticIp = res?.first,
                 online = wl != null || mac in arpLive,
             )
-        }.sortedWith(DEVICE_ORDER)
+        }.plus(unset.distinctBy { it.ip }).sortedWith(DEVICE_ORDER)
     }
 
     /**
@@ -307,7 +503,7 @@ class RouterApi(val client: RouterShell) {
      *    band and channel on the radio (wifi_phyN_band / _channel), clients from `iw station dump`
      */
     suspend fun wifiNetworks(): List<WifiNetwork> {
-        val out = client.shell(
+        val out = client.read(
             """
             $DETECT_T64
             if [ -n "${'$'}T64" ]; then
@@ -369,6 +565,59 @@ class RouterApi(val client: RouterShell) {
         }
     }
 
+    /**
+     * The WiFi networks around the router, like Tools > Wireless Survey, plus the router's own
+     * networks (marked [NearbyNetwork.mine], without a signal level).
+     * Without [rescan] this only reads what the radios already found (nothing changes on the
+     * router). With [rescan] every radio that is on scans again first; while it does, the
+     * router's WiFi pauses for a few seconds.
+     */
+    suspend fun nearbyNetworks(rescan: Boolean): List<NearbyNetwork> {
+        val r = if (rescan) "1" else ""
+        val script = "echo @@nearby\nR=$r\n$DETECT_T64\n$RADIOS_SH\n" + """
+            if [ -n "${'$'}T64" ]; then
+              for p in 0 1 2 3 4 5 6 7; do
+                [ ${'$'}p -ge ${'$'}T64N ] && break
+                [ -z "${'$'}(nvram get wifi_phy${'$'}{p}_ifaces)" ] && continue
+                [ "${'$'}(nvram get wifi_phy${'$'}{p}iface0_enable)" = 1 ] || continue
+                i=${'$'}(nvram get wifi_phy${'$'}{p}iface0_ifname); [ -z "${'$'}i" ] && i=phy${'$'}p-ap0
+                [ -n "${'$'}R" ] && iw dev ${'$'}i scan ap-force >/dev/null 2>&1
+                echo "@@scan${'$'}p"; iw dev ${'$'}i scan dump 2>/dev/null
+              done
+            else
+              L=
+              for u in 0 1 2 3; do
+                i=${'$'}(nvram get wl${'$'}{u}_ifname); [ -z "${'$'}i" ] && continue
+                [ "${'$'}(wl -i ${'$'}i isup 2>/dev/null)" = 1 ] && L="${'$'}L ${'$'}u:${'$'}i"
+              done
+              if [ -n "${'$'}R" ] && [ -n "${'$'}L" ]; then
+                for x in ${'$'}L; do wl -i ${'$'}{x#*:} scan >/dev/null 2>&1; done
+                sleep 5
+              fi
+              for x in ${'$'}L; do echo "@@scan${'$'}{x%%:*}"; wl -i ${'$'}{x#*:} scanresults 2>/dev/null; done
+            fi
+        """.trimIndent()
+        val s = sections(if (rescan) client.shell(script) else client.read(script))
+        val radios = parseRadios(s).filter { it.enabled && it.channel != null }
+        val mine = radios.map { rd ->
+            val ch = rd.channel!!
+            NearbyNetwork(
+                ssid = rd.ssid, bssid = rd.mac.uppercase(), band = bandKey(rd.band), channel = ch,
+                widthMhz = rd.widthMhz ?: 20, center = rd.centerChannel ?: ch.toDouble(),
+                rssi = null, security = "", mine = true,
+            )
+        }
+        val own = mine.map { it.bssid }.filter { it.isNotEmpty() }.toSet()
+        val found = radios.flatMap { rd ->
+            val text = s["scan${rd.unit}"].orEmpty()
+            if (rd.tomato64) parseIwScan(text) else parseWlScan(text)
+        }
+            .filter { it.bssid !in own }
+            // both radios can hear the same network: keep it once
+            .distinctBy { it.bssid.ifEmpty { "${it.ssid}/${it.channel}" } }
+        return mine + found.sortedByDescending { it.rssi ?: -200 }
+    }
+
     /** Turns a WiFi network on/off immediately and saves the setting. */
     suspend fun setRadio(n: WifiNetwork, on: Boolean) {
         require(WIFI_ID.matches(n.id))
@@ -412,17 +661,17 @@ class RouterApi(val client: RouterShell) {
 
     suspend fun ping(host: String, count: Int, size: Int): String {
         val h = checkHost(host)
-        return client.shell("ping -c ${count.coerceIn(1, 20)} -s ${size.coerceIn(8, 1472)} -W 2 $h 2>&1")
+        return client.read("ping -c ${count.coerceIn(1, 20)} -s ${size.coerceIn(8, 1472)} -W 2 $h 2>&1")
     }
 
     suspend fun traceroute(host: String): String {
         val h = checkHost(host)
-        return client.shell("traceroute -w 2 -q 1 -m 20 $h 2>&1")
+        return client.read("traceroute -w 2 -q 1 -m 20 $h 2>&1")
     }
 
     suspend fun nslookup(host: String): String {
         val h = checkHost(host)
-        return client.shell("nslookup $h 2>&1")
+        return client.read("nslookup $h 2>&1")
     }
 
     suspend fun reboot() {
@@ -554,3 +803,112 @@ internal fun parseLans(text: String?): List<LanInfo> = text.orEmpty().lines().ma
     val prefix = f[3].split('.').mapNotNull { it.toIntOrNull() }.sumOf { Integer.bitCount(it and 0xFF) }
     LanInfo(f[0].toIntOrNull() ?: 0, f[1], f[2], prefix, f[4] == "dhcp", f[5], f[6])
 }
+
+/** A WiFi network the router can hear (or one of its own, [mine]). */
+data class NearbyNetwork(
+    val ssid: String,
+    val bssid: String,
+    /** "2" (2.4 GHz), "5" or "6" */
+    val band: String,
+    /** control (primary) channel */
+    val channel: Int,
+    val widthMhz: Int,
+    /** middle of the channels the network takes up */
+    val center: Double,
+    /** dBm; null for the router's own networks */
+    val rssi: Int?,
+    /** "open", "wep", "wpa", "wpa2", "wpa2/3", "wpa3", or "" when unknown */
+    val security: String,
+    val mine: Boolean,
+)
+
+private fun bandKey(b: String) = when {
+    b.startsWith("2") -> "2"
+    b.startsWith("6") -> "6"
+    else -> "5"
+}
+
+private fun bandOfChannel(ch: Int) = if (ch <= 14) "2" else "5"
+
+/**
+ * FreshTomato `wl scanresults`: one block per network, starting with `SSID: "name"`, with
+ * `RSSI: -77 dBm`, `BSSID: ..`, `Channel: 6u`, `Chanspec: 2.4GHz channel 4 40MHz`,
+ * `Primary channel: 6` and RSN / WPA sections.
+ */
+internal fun parseWlScan(text: String): List<NearbyNetwork> =
+    text.split(Regex("(?m)^(?=SSID: )")).filter { it.startsWith("SSID: ") }.mapNotNull { b ->
+        val ssid = Regex("^SSID: \"(.*)\"").find(b)?.groupValues?.get(1).orEmpty()
+        val rssi = Regex("""RSSI: (-?\d+) dBm""").find(b)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it < 0 } // 0 = not measured
+        val bssid = Regex("""BSSID: ((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})""").find(b)?.groupValues?.get(1)?.uppercase().orEmpty()
+        val prim = Regex("""Primary channel: (\d+)""").find(b)?.groupValues?.get(1)?.toIntOrNull()
+        val cs = Regex("""Chanspec: ([\d.]+)GHz channel (\d+) (\d+)MHz""").find(b)
+        var t = Regex("""\bChannel: (\S+)""").find(b)?.groupValues?.get(1)?.let { parseChanspec(it) }
+        if (cs != null) {
+            val c = cs.groupValues[2].toInt()
+            val w = cs.groupValues[3].toInt()
+            val p = prim ?: t?.first ?: c
+            if (t == null || w > t.second) t = Triple(p, w, if (w <= 20) p.toDouble() else c.toDouble())
+        }
+        val (ch, w, center) = t ?: return@mapNotNull null
+        val band = when (cs?.groupValues?.get(1)) {
+            "2.4" -> "2"
+            "5" -> "5"
+            "6" -> "6"
+            else -> bandOfChannel(ch)
+        }
+        val rsn = Regex("(?m)^RSN:").containsMatchIn(b)
+        val sae = "Unknown-RSN(#8)" in b || "SAE" in b
+        val psk = "WPA-PSK" in b || "WPA2-PSK" in b
+        val sec = when {
+            rsn && sae && psk -> "wpa2/3"
+            rsn && sae -> "wpa3"
+            rsn -> "wpa2"
+            Regex("(?m)^WPA:").containsMatchIn(b) -> "wpa"
+            Regex("Capability:[^\n]*WEP").containsMatchIn(b) -> "wep"
+            else -> "open"
+        }
+        NearbyNetwork(ssid, bssid, band, ch, w, center, rssi, sec, false)
+    }
+
+/**
+ * Tomato64 `iw dev X scan dump`: blocks starting with "BSS aa:bb:..", with `freq: 2437`,
+ * `signal: -77.00 dBm`, `SSID: name`, HT `primary channel` / `secondary channel offset` and
+ * VHT `channel width` / `center freq segment 1`.
+ */
+internal fun parseIwScan(text: String): List<NearbyNetwork> =
+    text.split(Regex("(?m)^(?=BSS [0-9a-fA-F]{2}:)")).filter { it.startsWith("BSS ") }.mapNotNull { b ->
+        val bssid = Regex("""^BSS ((?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2})""").find(b)?.groupValues?.get(1)?.uppercase() ?: return@mapNotNull null
+        val freq = Regex("""freq: (\d+)""").find(b)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+        val rssi = Regex("""signal: (-?\d+)""").find(b)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it < 0 }
+        val ssid = Regex("""(?m)^\s*SSID: ?(.*)$""").find(b)?.groupValues?.get(1)?.trim().orEmpty()
+        val band = when {
+            freq < 3000 -> "2"
+            freq < 5925 -> "5"
+            else -> "6"
+        }
+        val fromFreq = when (band) {
+            "2" -> if (freq == 2484) 14 else (freq - 2407) / 5
+            "5" -> (freq - 5000) / 5
+            else -> (freq - 5950) / 5
+        }
+        val ch = Regex("""primary channel: (\d+)""").find(b)?.groupValues?.get(1)?.toIntOrNull() ?: fromFreq
+        val vht = Regex("""\* channel width: (\d)""").find(b)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val seg1 = Regex("""center freq segment 1: (\d+)""").find(b)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val off = Regex("""secondary channel offset: (\w+)""").find(b)?.groupValues?.get(1)
+        val (w, center) = when {
+            vht in 1..3 && seg1 > 0 -> (if (vht == 1) 80 else 160) to seg1.toDouble()
+            off == "above" -> 40 to ch + 2.0
+            off == "below" -> 40 to ch - 2.0
+            else -> 20 to ch.toDouble()
+        }
+        val rsn = Regex("""(?m)^\s*RSN:""").containsMatchIn(b)
+        val sec = when {
+            rsn && "SAE" in b && "PSK" in b -> "wpa2/3"
+            rsn && "SAE" in b -> "wpa3"
+            rsn -> "wpa2"
+            Regex("""(?m)^\s*WPA:""").containsMatchIn(b) -> "wpa"
+            Regex("capability:[^\n]*Privacy").containsMatchIn(b) -> "wep"
+            else -> "open"
+        }
+        NearbyNetwork(ssid, bssid, band, ch, w, center, rssi, sec, false)
+    }

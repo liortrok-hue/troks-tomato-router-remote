@@ -1,5 +1,6 @@
 package com.troks.tomatorouters.ui
 
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.outlined.Close
@@ -14,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,8 +66,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.troks.tomatorouters.data.Counters
@@ -95,7 +102,7 @@ fun MonitorScreen(api: RouterApi, toast: (String) -> Unit) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-            SegmentedChoice(listOf(s.mon.bandwidth, s.mon.ipTraffic), page) { page = it }
+            ChipChoice(listOf(s.mon.bandwidth, s.mon.ipTraffic), listOf(Icons.AutoMirrored.Outlined.ShowChart, Icons.Outlined.Lan), page, fill = true) { page = it }
         }
         when (page) {
             0 -> BandwidthSection(api, toast) { BandwidthPage(api) }
@@ -170,7 +177,7 @@ private fun BandwidthPage(api: RouterApi) {
             }
             return@Column
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChipRow {
             ifaces.forEach { n ->
                 FilterChip(
                     selected = n == current,
@@ -186,11 +193,12 @@ private fun BandwidthPage(api: RouterApi) {
         SectionCard(s.mon.allInterfaces, icon = Icons.Outlined.QueryStats) {
             ifaces.forEach { n ->
                 val r = history[n]?.lastOrNull() ?: Rate(0.0, 0.0)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(ifaceIcon(n, inf), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(8.dp))
-                    Text(ifaceLabel(n, inf, s), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    RatePair(r)
+                RateRow(r) { modifier ->
+                    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(ifaceIcon(n, inf), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(8.dp))
+                        Text(ifaceLabel(n, inf, s), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }
@@ -250,7 +258,7 @@ private fun RateCard(title: String, icon: ImageVector, h: List<Rate>) {
             Row {
                 Text(s.mon.lastMinutes, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
                 Text(
-                    "${s.mon.peak}: ↓ ${formatRate(peakDown)}  ↑ ${formatRate(peakUp)}",
+                    "${s.mon.peak}: ↓\u00A0${formatRate(peakDown)}  ↑\u00A0${formatRate(peakUp)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -267,7 +275,19 @@ private fun BigRate(icon: ImageVector, label: String, bytesPerSec: Double, color
             Spacer(Modifier.width(4.dp))
             Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(formatRate(bytesPerSec), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = color)
+        // one line at every text size: the number shrinks just enough for the widest speed to fit, so
+        // download and upload stay the same size and don't jump as the values change
+        BoxWithConstraints {
+            val style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
+            val fit = (maxWidth / textWidth(WIDEST_RATE, style)).coerceAtMost(1f)
+            Text(
+                formatRate(bytesPerSec),
+                style = style.copy(fontSize = style.fontSize * fit),
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -283,16 +303,55 @@ private fun LiveBadge() {
     }
 }
 
+/** The widest a speed gets; used to reserve room for it. */
+private const val WIDEST_RATE = "888.8 Mbit/s"
+
+/** Width of [text] on one line in [style]. */
 @Composable
-private fun RatePair(r: Rate) {
+private fun textWidth(text: String, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(text, style, density) {
+        with(density) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width.toDp() } + 1.dp
+    }
+}
+
+/**
+ * A row with [title] at the start and its speeds at the end. With large text, when the title would
+ * be left with too little room, the speeds move to a line of their own below it.
+ */
+@Composable
+private fun RateRow(r: Rate, title: @Composable (Modifier) -> Unit) {
+    val measured = textWidth(WIDEST_RATE, MaterialTheme.typography.bodySmall)
+    val column = maxOf(84.dp, measured)
+    val name = textWidth("Game-Console", MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val left = maxWidth - (column + 14.dp) * 2
+        // room for a typical device name on one line, at the current text size
+        if (left >= name) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                title(Modifier.weight(1f))
+                RatePair(r, column)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                title(Modifier.fillMaxWidth())
+                RatePair(r, column)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatePair(r: Rate, column: Dp) {
     val cs = MaterialTheme.colorScheme
     // numbers + arrows always left-to-right
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ArrowDownward, null, Modifier.size(14.dp), tint = cs.primary)
-            Text(formatRate(r.down), style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(84.dp))
+            Text(formatRate(r.down), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, modifier = Modifier.width(column))
             Icon(Icons.Outlined.ArrowUpward, null, Modifier.size(14.dp), tint = cs.tertiary)
-            Text(formatRate(r.up), style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(84.dp))
+            Text(formatRate(r.up), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, modifier = Modifier.width(column))
         }
     }
 }
@@ -343,16 +402,17 @@ fun RateChart(h: List<Rate>, modifier: Modifier = Modifier, capacity: Int = HIST
 /**
  * Formats bytes/second as bits/second (how ISPs quote speeds).
  * Wrapped in a left-to-right isolate so "36.3 Mbit/s" doesn't get reordered in Hebrew/Arabic text.
+ * The no-break space and the word joiner after the slash keep a speed from splitting across lines.
  */
 fun formatRate(bytesPerSec: Double): String = "\u2066" + formatRateRaw(bytesPerSec) + "\u2069"
 
 private fun formatRateRaw(bytesPerSec: Double): String {
     val bits = bytesPerSec * 8
     return when {
-        bits >= 1e9 -> String.format(Locale.US, "%.2f Gbit/s", bits / 1e9)
-        bits >= 1e6 -> String.format(Locale.US, "%.1f Mbit/s", bits / 1e6)
-        bits >= 1e3 -> String.format(Locale.US, "%.0f kbit/s", bits / 1e3)
-        else -> String.format(Locale.US, "%.0f bit/s", bits)
+        bits >= 1e9 -> String.format(Locale.US, "%.2f\u00A0Gbit/\u2060s", bits / 1e9)
+        bits >= 1e6 -> String.format(Locale.US, "%.1f\u00A0Mbit/\u2060s", bits / 1e6)
+        bits >= 1e3 -> String.format(Locale.US, "%.0f\u00A0kbit/\u2060s", bits / 1e3)
+        else -> String.format(Locale.US, "%.0f\u00A0bit/\u2060s", bits)
     }
 }
 
@@ -380,13 +440,20 @@ private fun IpTrafficPage(api: RouterApi, toast: (String) -> Unit) {
     var polls by remember { mutableIntStateOf(0) }
     var counters by remember { mutableStateOf<Map<String, IpCounters>>(emptyMap()) }
     val scope = rememberCoroutineScope()
+    // addresses of the devices connected right now (null until the device list has loaded)
+    var onlineIps by remember { mutableStateOf<Set<String>?>(null) }
+    suspend fun loadDevices() {
+        runCatching { api.devices() }.getOrNull()?.let { list ->
+            // a real device's name wins over a reservation without a MAC for the same address
+            names = list.filter { it.ip.isNotBlank() && it.name.isNotBlank() }.sortedBy { !it.noMac }.associate { it.ip to it.name }
+            onlineIps = list.filter { it.online && it.ip.isNotBlank() }.map { it.ip }.toSet()
+        }
+    }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // polls only while the app is on screen (stops in the background, resumes on return)
     LaunchedEffect(restartKey, lifecycle) {
-        runCatching { api.devices() }.getOrNull()?.let { list ->
-            names = list.filter { it.ip.isNotBlank() && it.name.isNotBlank() }.associate { it.ip to it.name }
-        }
+        loadDevices()
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         var last: Map<String, IpCounters>? = null
         var lastAt = 0L
@@ -432,29 +499,29 @@ private fun IpTrafficPage(api: RouterApi, toast: (String) -> Unit) {
     // so rows don't jump around. The total / followed card on top stays live.
     var snapshot by remember { mutableStateOf<List<Pair<String, Rate>>?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var sort by remember { mutableStateOf(DeviceSort.load(context, "traffic")) }
+    // only devices that are online right now (sorted when shown, see SortChips)
     fun takeSnapshot() {
         val totals = counters
+        val online = onlineIps
         val ips = (totals.keys + (rates?.keys ?: emptySet())).distinct()
+            .filter { online == null || it in online }
         snapshot = ips.map { ip ->
             val h = history[ip].orEmpty().takeLast(3)
             ip to if (h.isEmpty()) Rate(0.0, 0.0) else Rate(h.sumOf { it.down } / h.size, h.sumOf { it.up } / h.size)
-        }.sortedWith(
-            compareByDescending<Pair<String, Rate>> { it.second.down + it.second.up }
-                .thenByDescending { totals[it.first]?.let { c -> c.download + c.upload } ?: 0L }
-        )
+        }
     }
-    LaunchedEffect(rates != null) { if (rates != null && snapshot == null) takeSnapshot() }
-    // the list also refreshes itself every 30 seconds (and on pull-down)
-    AutoRefresh { if (rates != null) takeSnapshot() }
+    LaunchedEffect(rates != null, onlineIps) { if (rates != null) takeSnapshot() }
+    // the list also refreshes itself every 30 seconds (and on pull-down), online state included
+    AutoRefresh { if (rates != null) scope.launch { loadDevices(); takeSnapshot() } }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
             scope.launch {
-                runCatching { api.devices() }.getOrNull()?.let { list ->
-                    names = list.filter { it.ip.isNotBlank() && it.name.isNotBlank() }.associate { it.ip to it.name }
-                }
+                loadDevices()
                 delay(POLL_MS + 200) // let one fresh sample arrive
                 takeSnapshot()
                 refreshing = false
@@ -475,7 +542,9 @@ private fun IpTrafficPage(api: RouterApi, toast: (String) -> Unit) {
             return@Column
         }
         val r = rates
-        val list = snapshot
+        val list = remember(snapshot, names, sort) {
+            snapshot?.sortedWith(sort.comparator(name = { names[it.first].orEmpty() }, ip = { it.first }))
+        }
         if (r == null || list == null) {
             if (error == null) {
                 Text(m.collecting, color = cs.onSurfaceVariant)
@@ -526,6 +595,8 @@ private fun IpTrafficPage(api: RouterApi, toast: (String) -> Unit) {
             }
         }
 
+        SortChips(sort) { sort = it; DeviceSort.save(context, "traffic", it) }
+
         if (list.isEmpty()) {
             Text(m.noTraffic, color = cs.onSurfaceVariant, modifier = Modifier.padding(8.dp))
         }
@@ -541,16 +612,17 @@ private fun IpTrafficPage(api: RouterApi, toast: (String) -> Unit) {
                 border = if (isFollowed) BorderStroke(2.dp, cs.primary) else null,
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (isFollowed) {
-                            Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = cs.primary)
-                            Spacer(Modifier.width(8.dp))
+                    RateRow(rate) { modifier ->
+                        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+                            if (isFollowed) {
+                                Icon(Icons.Outlined.PushPin, null, Modifier.size(18.dp), tint = cs.primary)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(names[ip] ?: ip, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                if (names[ip] != null) Text(ip, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                            }
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text(names[ip] ?: ip, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            if (names[ip] != null) Text(ip, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                        }
-                        RatePair(rate)
                     }
                     LinearProgressIndicator(
                         progress = { ((rate.down + rate.up) / maxRate).toFloat() },
@@ -621,7 +693,7 @@ private fun FollowedCard(title: String, ip: String?, h: List<Rate>, onClose: () 
                 RateChart(h, Modifier.fillMaxWidth().height(140.dp).padding(8.dp))
             }
             Text(
-                "${s.mon.lastMinutes}  ·  ${s.mon.peak}: ↓ ${formatRate(h.maxOfOrNull { it.down } ?: 0.0)}  ↑ ${formatRate(h.maxOfOrNull { it.up } ?: 0.0)}",
+                "${s.mon.lastMinutes}  ·  ${s.mon.peak}: ↓\u00A0${formatRate(h.maxOfOrNull { it.down } ?: 0.0)}  ↑\u00A0${formatRate(h.maxOfOrNull { it.up } ?: 0.0)}",
                 style = MaterialTheme.typography.labelSmall,
             )
         }

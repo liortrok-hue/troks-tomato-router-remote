@@ -78,7 +78,7 @@ suspend fun RouterApi.nvramGet(keys: List<String>, checkExists: List<String> = e
     if (checkExists.isNotEmpty()) {
         sb.append("echo @@__exists; nvram show 2>/dev/null | grep -oE '^(${checkExists.joinToString("|")})=' | tr -d '='\n")
     }
-    val sec = RouterApi.sections(client.shell(sb.toString()))
+    val sec = RouterApi.sections(client.read(sb.toString()))
     val exists = sec["__exists"].orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     return keys.associateWith { sec[it].orEmpty() } to exists
 }

@@ -35,6 +35,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -135,7 +136,10 @@ fun TomatoTheme(
         else -> LightColors
     }
     val typography = remember(textScale) { scaledTypography(textScale) }
-    MaterialTheme(colorScheme = scheme, shapes = AppShapes, typography = typography, content = content)
+    val blend = remember(palette, dark, dynamic) { if (dynamic && dynamicColorSupported) null else paletteBlend(palette, dark) }
+    MaterialTheme(colorScheme = scheme, shapes = AppShapes, typography = typography) {
+        CompositionLocalProvider(LocalPaletteBlend provides blend, content = content)
+    }
 }
 
 /**
@@ -223,6 +227,9 @@ fun SectionCard(
         }
     }
 }
+
+/** Keeps [s] (a MAC address, "1 → 254") left-to-right inside Hebrew and Arabic text. */
+fun ltr(s: String) = "\u2066$s\u2069"
 
 /**
  * Label on the start side, value on the end side. When both don't fit on one line

@@ -94,11 +94,10 @@ powershell -ExecutionPolicy Bypass -File .\create-upload-key.ps1
 
 ```
 The app manages a router running FreshTomato firmware. Reviewers don't need a router:
-1. Open the app. Leave the address and port as they are.
-2. Username: demo   Password: demo   -> tap "Connect".
-   (Or scroll down and tap "Try demo mode".)
-3. A simulated router opens. All screens work: Overview, Devices, WiFi, Monitor, Manage, Tools.
+1. Open the app and tap "Try demo mode" (no account and no router needed).
+2. A simulated router opens. All screens work: Overview, Devices, WiFi, Monitor, Manage, Tools.
    All addresses are fake and nothing is sent to any network.
+3. (Optional) Add a profile with username demo and password demo, then tap "Connect": same demo router.
 ```
 
 לשמור ← **Save**, ואז לחזור ל-Publishing overview ← **Send for review**.

@@ -29,7 +29,8 @@ suspend fun RouterApi.staticLeases(): List<StaticLease> {
     return raw.split('>').mapNotNull { e ->
         val f = e.split('<')
         if (f.size < 3) return@mapNotNull null
-        val macs = f[0].split(',').mapNotNull { RouterApi.normMac(it) }
+        // an empty MAC field means "(unset)": keep the entry, or saving the list would delete it
+        val macs = f[0].split(',').mapNotNull { RouterApi.normMac(it) }.ifEmpty { if (f[0].isBlank()) listOf(NO_MAC) else emptyList() }
         if (macs.isEmpty()) return@mapNotNull null
         StaticLease(
             macs = macs,
@@ -55,22 +56,35 @@ suspend fun RouterApi.saveStaticLeases(list: List<StaticLease>) {
     nvramSet(mapOf("dhcpd_static" to value), listOf("dnsmasq", "arpbind"))
 }
 
-/** Adds or updates the reservation for one device and applies it. */
-suspend fun RouterApi.reserveIp(mac: String, ip: String, hostname: String, bindArp: Boolean) {
+/** The reservation of [mac] for [ip]. The address decides when several share a MAC (above all [NO_MAC]). */
+fun List<StaticLease>.indexOfLease(mac: String, ip: String?): Int {
+    val exact = indexOfFirst { mac in it.macs && it.ip == ip }
+    return if (exact >= 0 || mac == NO_MAC) exact else indexOfFirst { mac in it.macs }
+}
+
+/**
+ * Adds or updates the reservation for one device and applies it. [oldIp] is the address it has now
+ * (null = none yet).
+ */
+suspend fun RouterApi.reserveIp(mac: String, oldIp: String?, ip: String, hostname: String, bindArp: Boolean) {
     val m = RouterApi.normMac(mac) ?: throw RouterException(Err.BAD_MAC)
     val list = staticLeases().toMutableList()
-    if (list.any { it.ip == ip && m !in it.macs }) throw RouterException(Err.IP_IN_USE)
-    val i = list.indexOfFirst { m in it.macs }
+    val i = list.indexOfLease(m, oldIp)
+    // without a MAC there is nothing else to find it by (it was changed meanwhile)
+    if (i < 0 && m == NO_MAC) throw RouterException(Err.BAD_MAC)
+    if (list.withIndex().any { (n, l) -> n != i && l.ip == ip }) throw RouterException(Err.IP_IN_USE)
     if (i >= 0) list[i] = list[i].copy(ip = ip, hostname = hostname, bindArp = bindArp)
     else list.add(StaticLease(listOf(m), ip, hostname, bindArp))
     saveStaticLeases(list)
 }
 
-/** Removes the reservation of one device and applies it. */
-suspend fun RouterApi.removeReservation(mac: String) {
+/** Removes the reservation of one device for [ip] and applies it. */
+suspend fun RouterApi.removeReservation(mac: String, ip: String?) {
     val m = RouterApi.normMac(mac) ?: throw RouterException(Err.BAD_MAC)
-    val list = staticLeases().mapNotNull { l ->
-        if (m !in l.macs) l else l.copy(macs = l.macs - m).takeIf { it.macs.isNotEmpty() }
-    }
+    val list = staticLeases().toMutableList()
+    val i = list.indexOfLease(m, ip)
+    if (i < 0) throw RouterException(Err.BAD_MAC)
+    val rest = list[i].macs.filter { it != m }
+    if (rest.isEmpty()) list.removeAt(i) else list[i] = list[i].copy(macs = rest)
     saveStaticLeases(list)
 }

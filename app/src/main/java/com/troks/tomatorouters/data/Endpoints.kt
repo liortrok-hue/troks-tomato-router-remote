@@ -29,10 +29,12 @@ fun SavedLogin.endpoints(ctx: Context): List<Endpoint> {
 private fun mayReachLan(ctx: Context): Boolean {
     val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return true
     val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return true
-    return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    return caps.reachesLan()
 }
+
+fun NetworkCapabilities.reachesLan() = hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+    hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+    hasTransport(NetworkCapabilities.TRANSPORT_VPN)
 
 /** Couldn't reach the address at all (as opposed to: reached it, and it said no). */
 fun isNetworkError(e: Throwable) = e is IOException && e !is RouterException && e !is CertChangedException

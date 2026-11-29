@@ -36,6 +36,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.HighlightOff
 import androidx.compose.material.icons.outlined.Cable
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.LockOpen
@@ -79,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.IconButton
 import com.troks.tomatorouters.data.Favorites
+import com.troks.tomatorouters.data.indexOfLease
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.filled.Star
@@ -101,6 +105,7 @@ fun DevicesScreen(api: RouterApi, toast: (String) -> Unit) {
     var status by remember { mutableIntStateOf(0) } // 0 all, 1 online, 2 offline, 3 favorites
     // starred devices (by MAC), kept on the phone
     val context = LocalContext.current
+    var sort by remember { mutableStateOf(DeviceSort.load(context, "devices")) }
     var favorites by remember { mutableStateOf(Favorites.load(context)) }
     var confirmBlock by remember { mutableStateOf<Device?>(null) }
     // static IP: the device being edited + the current reservation list (for its lease and taken IPs)
@@ -125,11 +130,11 @@ fun DevicesScreen(api: RouterApi, toast: (String) -> Unit) {
             } else {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChipRow {
                             listOf(
                                 Triple(s.filterAll(all.size), Icons.Outlined.Devices, 0),
                                 Triple("WiFi (${all.count { it.wireless }})", Icons.Outlined.Wifi, 1),
-                                Triple("${s.filterWired} (${all.count { !it.wireless }})", Icons.Outlined.Cable, 2),
+                                Triple("${s.filterWired} (${all.count { !it.wireless && !it.noMac }})", Icons.Outlined.Cable, 2),
                                 Triple(s.filterBlocked(all.count { it.blocked }), Icons.Outlined.Block, 3),
                                 Triple("${s.m.reserveIp} (${all.count { it.staticIp != null }})", Icons.Outlined.PushPin, 4),
                             ).forEach { (label, icon, i) ->
@@ -141,21 +146,24 @@ fun DevicesScreen(api: RouterApi, toast: (String) -> Unit) {
                                 )
                             }
                         }
-                        // second filter: connection state, combined with the one above
-                        SegmentedChoice(
+                        // second filter: connection state, combined with the one above. Framed chips
+                        // (see ChipChoice), so the two rows read as separate groups
+                        ChipChoice(
                             listOf(
                                 s.showAll,
                                 "${s.online} (${all.count { it.online }})",
                                 "${s.offline} (${all.count { !it.online }})",
-                                "★ (${all.count { it.mac in favorites }})",
+                                "(${all.count { it.key in favorites }})",
                             ),
+                            listOf(Icons.AutoMirrored.Outlined.List, Icons.Outlined.CheckCircle, Icons.Outlined.HighlightOff, Icons.Outlined.StarBorder),
                             status,
                         ) { status = it }
+                        SortChips(sort) { sort = it; DeviceSort.save(context, "devices", it) }
                     }
                 }
                 val byType = when (filter) {
                     1 -> all.filter { it.wireless }
-                    2 -> all.filter { !it.wireless }
+                    2 -> all.filter { !it.wireless && !it.noMac }
                     3 -> all.filter { it.blocked }
                     4 -> all.filter { it.staticIp != null }
                     else -> all
@@ -163,17 +171,17 @@ fun DevicesScreen(api: RouterApi, toast: (String) -> Unit) {
                 val shown = when (status) {
                     1 -> byType.filter { it.online }
                     2 -> byType.filter { !it.online }
-                    3 -> byType.filter { it.mac in favorites }
+                    3 -> byType.filter { it.key in favorites }
                     else -> byType
-                }
+                }.sortedWith(sort.comparator(name = { it.name }, ip = { it.ip }))
                 if (shown.isEmpty()) item {
                     Text(s.noDevices, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                items(shown, key = { it.mac }) { d ->
+                items(shown, key = { it.key }) { d ->
                     DeviceCard(
                         d,
-                        favorite = d.mac in favorites,
-                        onFavorite = { favorites = Favorites.toggle(context, d.mac) },
+                        favorite = d.key in favorites,
+                        onFavorite = { favorites = Favorites.toggle(context, d.key) },
                         onBlock = {
                             if (d.blocked) scope.runAction(toast, s, s.unblocked, onDone = state::reload) { api.setBlocked(d.mac, false) }
                             else confirmBlock = d
@@ -199,12 +207,12 @@ fun DevicesScreen(api: RouterApi, toast: (String) -> Unit) {
     }
 
     reserving?.let { (d, leases) ->
-        val existing = leases.firstOrNull { d.mac in it.macs }
+        val existing = leases.getOrNull(leases.indexOfLease(d.mac, d.staticIp))
         LeaseDialog(
             initial = existing ?: StaticLease(listOf(d.mac), d.ip, toHostname(d.name), false),
-            title = "${s.m.reserveIp} · ${d.name.ifBlank { d.mac }}",
+            title = "${s.m.reserveIp} · ${d.name.ifBlank { ltr(d.mac) }}",
             macEditable = false,
-            takenIps = leases.filter { d.mac !in it.macs }.map { it.ip }.toSet(),
+            takenIps = leases.filter { it !== existing }.map { it.ip }.toSet(),
             onDismiss = { reserving = null },
             onRemove = if (existing != null) ({ reserving = null; pendingRemove = d }) else null,
         ) { lease ->
@@ -214,25 +222,25 @@ fun DevicesScreen(api: RouterApi, toast: (String) -> Unit) {
     }
     pendingSave?.let { (d, lease) ->
         ConfirmDialog(
-            text = "${s.m.reserveIp}: ${lease.ip} → ${d.name.ifBlank { d.mac }}\n\n${s.m.dhcpNote}",
+            text = "${s.m.reserveIp}: ${lease.ip} → ${d.name.ifBlank { ltr(d.mac) }}\n\n${s.m.dhcpNote}",
             confirmLabel = s.save,
             onDismiss = { pendingSave = null },
             onConfirm = {
                 pendingSave = null
                 scope.runAction(toast, s, s.m.reservationSaved, onDone = state::reload) {
-                    api.reserveIp(d.mac, lease.ip, lease.hostname, lease.bindArp)
+                    api.reserveIp(d.mac, d.staticIp, lease.ip, lease.hostname, lease.bindArp)
                 }
             },
         )
     }
     pendingRemove?.let { d ->
         ConfirmDialog(
-            text = s.m.removeReservationConfirm(d.name.ifBlank { d.mac }),
+            text = s.m.removeReservationConfirm(d.name.ifBlank { ltr(d.mac) }),
             confirmLabel = s.m.removeReservation,
             onDismiss = { pendingRemove = null },
             onConfirm = {
                 pendingRemove = null
-                scope.runAction(toast, s, s.m.reservationRemoved, onDone = state::reload) { api.removeReservation(d.mac) }
+                scope.runAction(toast, s, s.m.reservationRemoved, onDone = state::reload) { api.removeReservation(d.mac, d.staticIp) }
             },
         )
     }
@@ -243,7 +251,7 @@ fun DevicesScreen(api: RouterApi, toast: (String) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmBlock = null },
             icon = { Icon(Icons.Outlined.Block, null) },
-            title = { Text(s.blockTitle(d.name.ifBlank { d.mac })) },
+            title = { Text(s.blockTitle(d.name.ifBlank { ltr(d.mac) })) },
             text = { Text(s.blockText) },
             confirmButton = {
                 TextButton(onClick = {
@@ -282,6 +290,8 @@ private fun DeviceCard(
                 val stateColor = if (d.online) green else cs.error
                 when {
                     d.blocked -> IconBadge(Icons.Outlined.Block, container = cs.error, content = cs.onError)
+                    // only a reserved address, so neither online nor offline
+                    d.noMac -> IconBadge(Icons.Outlined.PushPin, container = cs.surfaceVariant, content = cs.onSurfaceVariant)
                     else -> IconBadge(
                         if (d.wireless) Icons.Outlined.Wifi else Icons.Outlined.Cable,
                         container = stateColor.copy(alpha = 0.16f),
@@ -295,7 +305,7 @@ private fun DeviceCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        listOfNotNull(d.ip.ifBlank { null }, d.mac).joinToString("  ·  "),
+                        listOfNotNull(d.ip.ifBlank { null }, if (d.noMac) s.m.noMac else ltr(d.mac)).joinToString("  ·  "),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -332,8 +342,9 @@ private fun DeviceCard(
                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp, end = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                if (d.ip.isNotBlank()) ActionButton(Icons.Outlined.NetworkPing, s.ping, onClick = onPing)
-                if (!d.wireless) ActionButton(Icons.Outlined.PowerSettingsNew, s.wake, onClick = onWake)
+                // without a MAC there is no device to ping, wake or block
+                if (d.ip.isNotBlank() && !d.noMac) ActionButton(Icons.Outlined.NetworkPing, s.ping, onClick = onPing)
+                if (!d.wireless && !d.noMac) ActionButton(Icons.Outlined.PowerSettingsNew, s.wake, onClick = onWake)
                 ActionButton(
                     Icons.Outlined.PushPin,
                     s.m.reserveIp,
@@ -341,7 +352,7 @@ private fun DeviceCard(
                     content = if (d.staticIp != null) cs.onTertiaryContainer else cs.onSecondaryContainer,
                     onClick = onStatic,
                 )
-                ActionButton(
+                if (!d.noMac) ActionButton(
                     if (d.blocked) Icons.Outlined.LockOpen else Icons.Outlined.Block,
                     if (d.blocked) s.unblock else s.block,
                     container = if (d.blocked) cs.primaryContainer else cs.errorContainer,
