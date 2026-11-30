@@ -296,7 +296,7 @@ class RouterApi(val client: RouterShell) {
             echo @@wangw; g=${'$'}(nvram get wan_gateway_get); case "${'$'}g" in ''|0.0.0.0) nvram get wan_gateway ;; *) echo "${'$'}g" ;; esac
             echo @@dns; if [ "${'$'}(nvram get wan_dns_auto)" = 1 ]; then nvram get wan_get_dns; else nvram get wan_dns; [ "${'$'}(nvram get wan_addget)" = 1 ] && nvram get wan_get_dns; fi
             echo @@lanip; nvram get lan_ipaddr
-            echo @@lans; for i in "" 1 2 3; do echo "${'$'}i|${'$'}(nvram get lan${'$'}{i}_ifname)|${'$'}(nvram get lan${'$'}{i}_ipaddr)|${'$'}(nvram get lan${'$'}{i}_netmask)|${'$'}(nvram get lan${'$'}{i}_proto)|${'$'}(nvram get dhcpd${'$'}{i}_startip)|${'$'}(nvram get dhcpd${'$'}{i}_endip)"; done
+            echo @@lans; for i in "" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do f=${'$'}(nvram get lan${'$'}{i}_ifname); [ -z "${'$'}f" ] && continue; echo "${'$'}i|${'$'}f|${'$'}(nvram get lan${'$'}{i}_ipaddr)|${'$'}(nvram get lan${'$'}{i}_netmask)|${'$'}(nvram get lan${'$'}{i}_proto)|${'$'}(nvram get dhcpd${'$'}{i}_startip)|${'$'}(nvram get dhcpd${'$'}{i}_endip)"; done
             """.trimIndent() + "\n" + IPV6_SH + "\necho @@wanstate\n" + WAN_STATE_SH +
                 "\necho @@cputemp\n" + CPU_TEMP_SH + "\n" + DETECT_T64 + "\n" + RADIOS_SH
         )
@@ -796,7 +796,7 @@ internal fun parseCpuUsage(text: String?): Float? {
 
 internal data class LanInfo(val index: Int, val ifname: String, val ip: String, val prefix: Int, val dhcp: Boolean, val start: String, val end: String)
 
-/** Lines "i|ifname|ip|netmask|proto|dhcp start|dhcp end" for LAN0..3; unused bridges are skipped. */
+/** Lines "i|ifname|ip|netmask|proto|dhcp start|dhcp end" for LAN0..15 (FreshTomato has 4 bridges, Tomato64 more); unused bridges are skipped. */
 internal fun parseLans(text: String?): List<LanInfo> = text.orEmpty().lines().mapNotNull { line ->
     val f = line.trim().split('|')
     if (f.size < 7 || f[1].isBlank() || f[2].isBlank()) return@mapNotNull null
