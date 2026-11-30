@@ -19,80 +19,152 @@
 <body>
 
 <h1>Privacy Policy</h1>
-<p class="muted">Troks Tomato Router Remote · Last updated: November 14, 2026</p>
+<p class="muted">Troks Tomato Router Remote · Last updated: November 30, 2026</p>
 
-<p>Troks Tomato Router Remote ("the app") is a tool for managing a router that runs FreshTomato firmware.
+<p>Troks Tomato Router Remote ("the app") is a tool for managing a router that runs FreshTomato or Tomato64 firmware.
 This policy explains what the app does with your information. In short: <strong>the app does not collect,
-share or sell any personal data.</strong></p>
+share or sell any personal data.</strong> Everything it stores stays on your phone, and it connects only to your router
+and, for updates and optional donations, to Google Play.</p>
 
 <h2>Information the app handles</h2>
 <ul>
-  <li><strong>Router address, port, username and password</strong> – entered by you so the app can log in to your router.
-      They are sent only to the router address you enter. If you choose "Remember password", the password is stored
-      on your device, encrypted with a key kept in the Android Keystore. Other connection settings are stored on your device.</li>
-  <li><strong>Router information</strong> – such as connected devices, IP and MAC addresses, WiFi settings and traffic
-      statistics – is read from your router and shown in the app. It is not stored permanently and is not sent anywhere else.</li>
-  <li><strong>App preferences</strong> – language and theme – are stored on your device.</li>
+  <li><strong>Router profiles</strong> – for each router you add (up to 5): a profile name, a local and an external address,
+      ports, HTTPS setting and username. They are stored on your device and sent only to the router address you enter.</li>
+  <li><strong>Router password</strong> – sent only to your router. If you choose "Remember password", it is stored on your
+      device, encrypted with a key kept in the Android Keystore. Fingerprint or face sign-in, if you turn it on, is handled
+      by Android; the app never receives your biometric data.</li>
+  <li><strong>Router information</strong> – such as connected devices, IP and MAC addresses, Wi-Fi settings, nearby
+      Wi-Fi networks, logs and traffic statistics – is read from your router and shown in the app. It is not sent anywhere else.</li>
+</ul>
+
+<h2>Information stored on your device</h2>
+<p>To make the app work better, it keeps a small amount of router-derived information on your phone only:</p>
+<ul>
+  <li><strong>Device details</strong> – the MAC addresses of devices you mark as favorites, and the Wi-Fi band each
+      device was last seen on, so offline devices are still shown correctly.</li>
+  <li><strong>CPU temperature history</strong> – readings taken while the app is open (at most one a minute), kept for
+      24 hours per profile, for the temperature graph.</li>
+  <li><strong>Recent addresses</strong> – the last 10 addresses you used in Ping, Traceroute and DNS lookup.</li>
+  <li><strong>Log alerts</strong> (off by default) – your chosen log levels and interval, a marker of the last log line
+      already reported, and the router session cookie used for the background check.</li>
+  <li><strong>The router's HTTPS certificate fingerprint</strong> for each address, used to detect if it changes.</li>
+  <li><strong>App preferences</strong> – language, theme, color palette, text size, sorting and similar settings.</li>
+</ul>
+<p>Android backup is turned off for the app, so none of this is copied to a cloud backup.</p>
+
+<h2>Google Play services</h2>
+<ul>
+  <li><strong>Donations (optional)</strong> – if you choose to donate, the payment is handled entirely by Google Play.
+      The developer never sees your payment details. Google Play's billing library may send diagnostic information about
+      the purchase flow to Google. Donations unlock nothing in the app. Google's privacy policy applies:
+      <a href="https://policies.google.com/privacy">policies.google.com/privacy</a>.</li>
+  <li><strong>Update check</strong> – the app asks Google Play whether a newer version is available, so it can offer
+      an in-app update.</li>
 </ul>
 
 <h2>What the app does not do</h2>
 <ul>
   <li>No account or sign-up.</li>
   <li>No analytics, tracking, advertising or crash-reporting services.</li>
-  <li>No data is sent to the developer or to any third party. The app communicates only with the router you configure.</li>
+  <li>No data is sent to the developer. The developer has no server. Apart from Google Play as described above,
+      the app communicates only with the router you configure.</li>
 </ul>
+
+<h2>Notifications</h2>
+<p>If you turn on log alerts, the app checks your router's log itself, either while it is open or in the background,
+and shows a notification on your phone. No push service or third party is involved.</p>
 
 <h2>Security</h2>
 <p>When you connect with HTTPS, the app remembers your router's certificate on the first connection and warns you if it
-changes. When you connect with plain HTTP (for example on your home network), traffic between the app and the router is
-not encrypted – use HTTPS for remote access.</p>
+changes. When you connect with plain HTTP (for example on your home network), traffic between the app and the router,
+including your login, is not encrypted. Use HTTPS, especially for remote access.</p>
 
 <h2>Deleting your data</h2>
-<p>All data the app stores is on your device. Clearing the app's storage or uninstalling the app deletes it.</p>
+<p>All data the app stores is on your device. Deleting a profile removes its saved details and temperature history.
+Clearing the app's storage or uninstalling the app deletes everything.</p>
 
 <h2>Children</h2>
 <p>The app is a network administration tool and is not directed at children.</p>
+
+<h2>Source code</h2>
+<p>The app is open source (GPLv3), so anyone can check what it does:
+<a href="https://github.com/liortrok-hue/troks-tomato-router-remote">github.com/liortrok-hue/troks-tomato-router-remote</a>.</p>
 
 <h2>Changes</h2>
 <p>If this policy changes, the updated version will be published on this page with a new date.</p>
 
 <h2>Contact</h2>
-<p>Questions about this policy: <strong>[your contact email]</strong></p>
+<p>Questions about this policy: <strong>lior@troks.net</strong></p>
 
 <hr>
 
 <div dir="rtl" lang="he">
 <h1>מדיניות פרטיות</h1>
-<p class="muted">Troks Tomato Router Remote · עדכון אחרון: 14 בנובמבר 2026</p>
+<p class="muted">Troks Tomato Router Remote · עדכון אחרון: 30 בנובמבר 2026</p>
 
-<p>Troks Tomato Router Remote ("האפליקציה") היא כלי לניהול ראוטר עם קושחת FreshTomato.
-בקצרה: <strong>האפליקציה לא אוספת, לא משתפת ולא מוכרת מידע אישי.</strong></p>
+<p>Troks Tomato Router Remote ("האפליקציה") היא כלי לניהול ראוטר עם קושחת FreshTomato או Tomato64.
+בקצרה: <strong>האפליקציה לא אוספת, לא משתפת ולא מוכרת מידע אישי.</strong> כל מה שהיא שומרת נשאר בטלפון שלך,
+והיא מתחברת רק לראוטר שלך, ול-Google Play לצורך עדכונים ותרומות (לפי בחירה).</p>
 
 <h2>מידע שהאפליקציה משתמשת בו</h2>
 <ul>
-  <li><strong>כתובת הראוטר, פורט, שם משתמש וסיסמה</strong> – מוזנים על ידך לצורך התחברות לראוטר, ונשלחים רק לכתובת
-      הראוטר שהזנת. אם בחרת "זכור סיסמה", הסיסמה נשמרת במכשיר בלבד, מוצפנת במפתח השמור ב-Android Keystore.</li>
-  <li><strong>מידע מהראוטר</strong> – מכשירים מחוברים, כתובות IP ו-MAC, הגדרות WiFi ונתוני תעבורה – מוצג באפליקציה,
-      לא נשמר לצמיתות ולא נשלח לשום מקום אחר.</li>
-  <li><strong>העדפות</strong> – שפה וערכת נושא – נשמרות במכשיר.</li>
+  <li><strong>פרופילים של ראוטרים</strong> – לכל ראוטר שהוספת (עד 5): שם הפרופיל, כתובת מקומית וחיצונית, פורטים,
+      הגדרת HTTPS ושם משתמש. נשמרים במכשיר ונשלחים רק לכתובת הראוטר שהזנת.</li>
+  <li><strong>סיסמת הראוטר</strong> – נשלחת רק לראוטר. אם בחרת "זכור סיסמה", היא נשמרת במכשיר, מוצפנת במפתח השמור
+      ב-Android Keystore. כניסה בטביעת אצבע או בזיהוי פנים מטופלת על ידי Android, והאפליקציה לא מקבלת מידע ביומטרי.</li>
+  <li><strong>מידע מהראוטר</strong> – מכשירים מחוברים, כתובות IP ו-MAC, הגדרות Wi-Fi, רשתות Wi-Fi בסביבה, לוגים ונתוני
+      תעבורה – מוצג באפליקציה ולא נשלח לשום מקום אחר.</li>
+</ul>
+
+<h2>מידע שנשמר במכשיר</h2>
+<p>כדי לעבוד טוב יותר, האפליקציה שומרת מעט מידע שמקורו בראוטר, בטלפון בלבד:</p>
+<ul>
+  <li><strong>פרטי מכשירים</strong> – כתובות ה-MAC של מכשירים שסימנת כמועדפים, ותדר ה-Wi-Fi שבו כל מכשיר נראה לאחרונה,
+      כדי שמכשירים כבויים יוצגו נכון.</li>
+  <li><strong>היסטוריית טמפרטורת המעבד</strong> – קריאות שנלקחות כשהאפליקציה פתוחה (לכל היותר אחת בדקה), נשמרות
+      24 שעות לכל פרופיל, לגרף הטמפרטורה.</li>
+  <li><strong>כתובות אחרונות</strong> – 10 הכתובות האחרונות שבהן השתמשת ב-Ping, Traceroute ו-DNS.</li>
+  <li><strong>התראות לוג</strong> (כבויות כברירת מחדל) – הרמות והתדירות שבחרת, סימון של שורת הלוג האחרונה שכבר דווחה,
+      ועוגיית ההתחברות לראוטר שמשמשת לבדיקה ברקע.</li>
+  <li><strong>טביעת האצבע של תעודת ה-HTTPS של הראוטר</strong> לכל כתובת, כדי לזהות אם היא משתנה.</li>
+  <li><strong>העדפות</strong> – שפה, ערכת נושא, ערכת צבעים, גודל טקסט, מיון והגדרות דומות.</li>
+</ul>
+<p>הגיבוי של Android כבוי לאפליקציה, כך ששום דבר מזה לא מועתק לגיבוי בענן.</p>
+
+<h2>שירותי Google Play</h2>
+<ul>
+  <li><strong>תרומות (לפי בחירה)</strong> – אם בחרת לתרום, התשלום מטופל כולו על ידי Google Play. המפתח לא רואה את פרטי
+      התשלום. ספריית החיוב של Google Play עשויה לשלוח לגוגל מידע אבחוני על תהליך הרכישה. תרומה לא פותחת שום דבר
+      באפליקציה. חלה מדיניות הפרטיות של גוגל:
+      <a href="https://policies.google.com/privacy">policies.google.com/privacy</a>.</li>
+  <li><strong>בדיקת עדכונים</strong> – האפליקציה שואלת את Google Play אם יש גרסה חדשה, כדי להציע עדכון מתוך האפליקציה.</li>
 </ul>
 
 <h2>מה האפליקציה לא עושה</h2>
 <ul>
   <li>אין חשבון או הרשמה.</li>
   <li>אין שירותי ניתוח, מעקב, פרסום או דיווח קריסות.</li>
-  <li>שום מידע לא נשלח למפתח או לצד שלישי. האפליקציה מתקשרת רק עם הראוטר שהגדרת.</li>
+  <li>שום מידע לא נשלח למפתח, ולמפתח אין שרת. מלבד Google Play כמתואר למעלה, האפליקציה מתקשרת רק עם הראוטר שהגדרת.</li>
 </ul>
+
+<h2>התראות</h2>
+<p>אם הפעלת התראות לוג, האפליקציה בודקת בעצמה את הלוג של הראוטר, כשהיא פתוחה או ברקע, ומציגה התראה בטלפון.
+אין שירות push ואין צד שלישי.</p>
 
 <h2>אבטחה</h2>
 <p>בחיבור HTTPS האפליקציה זוכרת את תעודת הראוטר בחיבור הראשון ומתריעה אם היא משתנה. בחיבור HTTP רגיל (למשל ברשת הביתית)
-התעבורה בין האפליקציה לראוטר אינה מוצפנת – לגישה מרחוק מומלץ HTTPS.</p>
+התעבורה בין האפליקציה לראוטר, כולל פרטי ההתחברות, אינה מוצפנת. מומלץ HTTPS, במיוחד לגישה מרחוק.</p>
 
 <h2>מחיקת מידע</h2>
-<p>כל המידע שהאפליקציה שומרת נמצא במכשיר. ניקוי נתוני האפליקציה או הסרתה מוחקים אותו.</p>
+<p>כל המידע שהאפליקציה שומרת נמצא במכשיר. מחיקת פרופיל מוחקת את הפרטים והיסטוריית הטמפרטורה שלו.
+ניקוי נתוני האפליקציה או הסרתה מוחקים הכול.</p>
+
+<h2>קוד מקור</h2>
+<p>האפליקציה בקוד פתוח (GPLv3), וכל אחד יכול לבדוק מה היא עושה:
+<a href="https://github.com/liortrok-hue/troks-tomato-router-remote">github.com/liortrok-hue/troks-tomato-router-remote</a>.</p>
 
 <h2>יצירת קשר</h2>
-<p>שאלות על המדיניות: <strong>[כתובת המייל שלך]</strong></p>
+<p>שאלות על המדיניות: <strong>lior@troks.net</strong></p>
 </div>
 
 </body>
