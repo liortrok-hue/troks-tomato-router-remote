@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -306,6 +307,16 @@ fun CpuTempHistory() {
             runs.last() += p
         }
         clipRect(right = size.width * reveal.value) {
+            // across a gap, a faint dashed line keeps it one graph (no fill: nothing was measured there)
+            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+            for (k in 1 until runs.size) {
+                val a = runs[k - 1].last()
+                val b = runs[k].first()
+                drawLine(
+                    w.line.copy(alpha = 0.45f), Offset(x(a.at), y(a.c)), Offset(x(b.at), y(b.c)),
+                    1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash,
+                )
+            }
             for (run in runs) {
                 if (run.size == 1) {
                     drawCircle(w.line, 2.dp.toPx(), Offset(x(run[0].at), y(run[0].c)))
