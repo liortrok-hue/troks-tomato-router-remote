@@ -7,7 +7,7 @@
 | **שם בחנות** | Troks Tomato Router Remote |
 | **שם מתחת לאייקון בטלפון** | Troks Router |
 | **Package name** | `com.troks.tomatorouter.remote` |
-| **גרסה** | versionName `1.0.0`, versionCode `1` |
+| **גרסה** | versionName `1.0.0`, versionCode `17` (השחרור הרשמי, דצמבר 2026) |
 | **minSdk / targetSdk** | 26 (Android 8.0) / 36 |
 | **קטגוריה** | Tools |
 
@@ -19,8 +19,13 @@
 | קובץ | שימוש ב-Play Console |
 |---|---|
 | `graphics/icon-512.png` | App icon (512×512) |
-| `graphics/feature-graphic.png` | Feature graphic (1024×500) |
-| `graphics/phone-screenshots/*.png` | Phone screenshots (8 תמונות, 1080×1920) |
+| `graphics/<שפה>/feature-graphic.png` | Feature graphic (1024×500), אחד לכל שפה |
+| `graphics/<שפה>/phone-screenshots/*.png` | Phone screenshots (8 תמונות, 1080×1920) |
+| `graphics/<שפה>/tablet-7-screenshots/*.png` | 7-inch tablet screenshots (8 תמונות, 1080×1920) |
+| `graphics/<שפה>/tablet-10-screenshots/*.png` | 10-inch tablet screenshots (8 תמונות, 1440×2560) |
+| `graphics/<שפה>/desktop-screenshots/*.png` | Chromebook screenshots (8 תמונות, 1920×1080) |
+
+`<שפה>` היא תיקייה לכל שפה בחנות: `en-US`, `iw-IL` (עברית), `ru-RU`, `ar`.
 | `listing.md` | שם, תיאור קצר ותיאור מלא — אנגלית, עברית, רוסית, ערבית |
 | `privacy-policy.html` | מדיניות פרטיות — צריך לפרסם בכתובת ציבורית (ראה שלב 4) |
 | `tools/make-graphics.ps1` | מייצר מחדש את האייקון, ה-feature graphic וההמרה של צילומי המסך |
@@ -111,9 +116,13 @@ The app manages a router running FreshTomato firmware. Reviewers don't need a ro
 
 - **App name / Short description / Full description** — מ-`listing.md` (אנגלית).
 - **App icon** — `graphics/icon-512.png`
-- **Feature graphic** — `graphics/feature-graphic.png`
-- **Phone screenshots** — כל 8 הקבצים מ-`graphics/phone-screenshots/` בסדר המספרים.
-- **Translations** — *Manage translations → Add your own translations* ← עברית (he-IL), רוסית (ru-RU), ערבית (ar) — הטקסטים ב-`listing.md`. צילומי המסך באנגלית ישמשו לכל השפות.
+- **Feature graphic** — `graphics/en-US/feature-graphic.png`
+- **Phone screenshots** — כל 8 הקבצים מ-`graphics/en-US/phone-screenshots/` בסדר המספרים.
+- **Tablet screenshots** — 7 אינץ' מ-`graphics/en-US/tablet-7-screenshots/`, ו-10 אינץ' מ-`graphics/en-US/tablet-10-screenshots/`.
+- **Chromebook screenshots** — מ-`graphics/en-US/desktop-screenshots/`.
+- **Translations** — *Manage translations → Add your own translations* ← עברית (iw-IL / he), רוסית (ru-RU), ערבית (ar) — הטקסטים ב-`listing.md`.
+  בכל שפה מחליפים גם את ה-Feature graphic ואת צילומי המסך בקבצים מהתיקייה של אותה שפה (`graphics/iw-IL/`, `graphics/ru-RU/`, `graphics/ar/`), כך שמשתמש בעברית רואה את האפליקציה בעברית.
+  שפה שלא מעלים לה צילומים מקבלת את הצילומים באנגלית.
 - **Store settings** — Category: *Tools* · Contact email: חובה (מוצג בחנות).
 
 ## שלב 7 — בדיקה ושחרור

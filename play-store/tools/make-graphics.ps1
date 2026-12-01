@@ -1,6 +1,9 @@
-# Generates the Google Play graphics from code (no design tool needed):
-#   play-store/graphics/icon-512.png             - app icon, 512x512 (same geometry as the launcher icon)
-#   play-store/graphics/feature-graphic.png      - feature graphic, 1024x500
+﻿# Generates the Google Play graphics from code (no design tool needed):
+#   play-store/graphics/icon-512.png                          - app icon, 512x512 (same geometry as the launcher icon)
+#   play-store/graphics/<lang>/feature-graphic.png            - feature graphic, 1024x500, one per store language
+#   play-store/graphics/<lang>/<device>-screenshots/*.png     - 24-bit copies of play-store/screenshots/<device>/<lang>/
+# <lang> is the Play Console language code: en-US, iw-IL, ru-RU, ar.
+# <device> is phone, tablet-7, tablet-10 or desktop (Chromebook).
 # Run from the project folder:
 #     powershell -ExecutionPolicy Bypass -File .\play-store\tools\make-graphics.ps1
 
@@ -74,6 +77,29 @@ Draw-Glyph $g 0 0 (512 / 72)
 $bmp.Save((Join-Path $out 'icon-512.png'), [Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose(); $bmp.Dispose()
 
+# Play wants the feature graphic and screenshots as 24-bit PNG (no alpha channel)
+function Save-Rgb24($img, [string]$path) {
+    $rgb = New-Object Drawing.Bitmap $img.Width, $img.Height, ([Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $gg = [Drawing.Graphics]::FromImage($rgb)
+    $gg.DrawImage($img, 0, 0, $img.Width, $img.Height)
+    $gg.Dispose()
+    $rgb.Save($path, [Drawing.Imaging.ImageFormat]::Png)
+    $rgb.Dispose()
+}
+
+# store languages: tagline lines and whether they are right-to-left
+$langs = [ordered]@{
+    'en-US' = @{ rtl = $false; l1 = 'Manage your Tomato router';   l2 = 'Devices  -  WiFi  -  Live traffic  -  Ports' }
+    'iw-IL' = @{ rtl = $true;  l1 = 'ניהול ראוטר Tomato מהטלפון'; l2 = 'מכשירים  -  WiFi  -  תעבורה חיה  -  פורטים' }
+    'ru-RU' = @{ rtl = $false; l1 = 'Управление роутером Tomato';  l2 = 'Устройства  -  WiFi  -  Трафик  -  Порты' }
+    'ar'    = @{ rtl = $true;  l1 = 'إدارة راوتر Tomato من هاتفك'; l2 = 'الأجهزة  -  WiFi  -  حركة المرور  -  المنافذ' }
+}
+
+foreach ($lang in $langs.Keys) {
+$L = $langs[$lang]
+$langOut = Join-Path $out $lang
+New-Item -ItemType Directory -Force $langOut | Out-Null
+
 # ---------- 1024x500 feature graphic ----------
 $bmp, $g = New-Canvas 1024 500
 $bg = New-Object Drawing.Drawing2D.LinearGradientBrush ((New-Object Drawing.Point 0, 0), (New-Object Drawing.Point 1024, 500), $red1, $red2)
@@ -96,8 +122,11 @@ $white2 = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(225, 255, 255
 $g.DrawString('Troks Tomato', (New-Object Drawing.Font 'Segoe UI', 40, ([Drawing.FontStyle]::Bold), ([Drawing.GraphicsUnit]::Pixel)), $white, 60, 236)
 $g.DrawString('Router Remote', (New-Object Drawing.Font 'Segoe UI', 40, ([Drawing.FontStyle]::Bold), ([Drawing.GraphicsUnit]::Pixel)), $white, 60, 284)
 $sub = New-Object Drawing.Font 'Segoe UI', 21, ([Drawing.FontStyle]::Regular), ([Drawing.GraphicsUnit]::Pixel)
-$g.DrawString('Manage your Tomato router', $sub, $white2, 62, 350)
-$g.DrawString('Devices  -  WiFi  -  Live traffic  -  Ports', $sub, $white2, 62, 380)
+# taglines stay left-aligned with the title; right-to-left languages get RTL text direction
+$fmt = New-Object Drawing.StringFormat
+if ($L.rtl) { $fmt.FormatFlags = [Drawing.StringFormatFlags]::DirectionRightToLeft; $fmt.Alignment = [Drawing.StringAlignment]::Far }
+$g.DrawString($L.l1, $sub, $white2, (New-Object Drawing.RectangleF 62, 350, 420, 32), $fmt)
+$g.DrawString($L.l2, $sub, $white2, (New-Object Drawing.RectangleF 62, 380, 420, 32), $fmt)
 
 # a device (dark rounded frame) with a screenshot inside
 function Draw-Device([string]$file, [float]$x, [float]$y, [float]$w, [float]$h, [float]$r, [float]$b) {
@@ -110,31 +139,24 @@ function Draw-Device([string]$file, [float]$x, [float]$y, [float]$w, [float]$h, 
     $shot.Dispose()
 }
 
-# desktop window behind, phone in front
-Draw-Device 'screenshots\desktop\04-bandwidth.png' 452 62 544 312 18 8
-Draw-Device 'screenshots\en\08-login.png' 770 92 214 376 28 8
+# Chromebook window behind, phone in front (screenshots in the same language)
+Draw-Device "screenshots\desktop\$lang\04-bandwidth.png" 452 62 544 312 18 8
+Draw-Device "screenshots\phone\$lang\01-overview.png" 770 92 214 376 28 8
 
-# Play wants the feature graphic and screenshots as 24-bit PNG (no alpha channel)
-function Save-Rgb24($img, [string]$path) {
-    $rgb = New-Object Drawing.Bitmap $img.Width, $img.Height, ([Drawing.Imaging.PixelFormat]::Format24bppRgb)
-    $gg = [Drawing.Graphics]::FromImage($rgb)
-    $gg.DrawImage($img, 0, 0, $img.Width, $img.Height)
-    $gg.Dispose()
-    $rgb.Save($path, [Drawing.Imaging.ImageFormat]::Png)
-    $rgb.Dispose()
-}
-
-Save-Rgb24 $bmp (Join-Path $out 'feature-graphic.png')
+Save-Rgb24 $bmp (Join-Path $langOut 'feature-graphic.png')
 $g.Dispose(); $bmp.Dispose()
 
-# screenshots -> graphics/*-screenshots (24-bit copies)
-foreach ($pair in @(@('en', 'phone-screenshots'), @('tablet-7', 'tablet-7-screenshots'), @('tablet-10', 'tablet-10-screenshots'), @('desktop', 'desktop-screenshots'))) {
-    $shotsOut = Join-Path $out $pair[1]
+# screenshots -> graphics/<lang>/<device>-screenshots (24-bit copies)
+foreach ($device in 'phone', 'tablet-7', 'tablet-10', 'desktop') {
+    $src = Join-Path $root "screenshots\$device\$lang"
+    if (-not (Test-Path $src)) { continue }
+    $shotsOut = Join-Path $langOut "$device-screenshots"
     New-Item -ItemType Directory -Force $shotsOut | Out-Null
-    Get-ChildItem (Join-Path $root ('screenshots\' + $pair[0])) -Filter *.png | ForEach-Object {
+    Get-ChildItem $src -Filter *.png | ForEach-Object {
         $img = [Drawing.Image]::FromFile($_.FullName)
         Save-Rgb24 $img (Join-Path $shotsOut $_.Name)
         $img.Dispose()
     }
+}
 }
 Write-Host "Saved graphics to $out"

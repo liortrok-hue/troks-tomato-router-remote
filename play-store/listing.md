@@ -7,7 +7,7 @@ Limits: App name ≤ 30 characters, Short description ≤ 80, Full description �
 Category: **Tools** · Tags: Router, Network tools, WiFi · Contains ads: **No** · In-app purchases: **optional donations**
 (once the donation products are active in Play Console)
 
-Full descriptions updated for 1.0.0-RC.
+Updated for the official 1.0.0 release (December 2026).
 
 ---
 
@@ -20,7 +20,7 @@ Troks Tomato Router Remote
 
 **Short description**
 ```
-Manage your FreshTomato router: devices, WiFi, live traffic and port forwarding
+Manage FreshTomato and Tomato64 routers: devices, WiFi, live traffic, ports
 ```
 
 **Full description**
@@ -31,7 +31,7 @@ Nothing to install on the router: the app works through the router's own web int
 
 PROFILES
 • Save up to 5 profiles: several routers, or several users on one router
-• Home (local) and Away (external) addresses in each profile: the app tries the local address first and falls back to the external one
+• Home (local) and Away (external) addresses in each profile: the app tries the local address first, falls back to the external one, and reconnects through it when you leave home
 • Choose a default profile to open every time
 • Sign in with your fingerprint or face
 • Switch profiles right from the main screen
@@ -39,10 +39,12 @@ PROFILES
 OVERVIEW
 • Model, firmware, uptime, CPU load and memory at a glance
 • Internet (WAN) status, IP address, gateway and DNS
+• CPU temperature with a 1-hour / 24-hour graph, in °C or °F
+• A card for each WiFi radio: channel, width and temperature
 
 DEVICES
 • Connected devices with name, IP, MAC, WiFi band and signal strength
-• Filter by connection and mark your favorites
+• Filter by connection, sort by name or IP, and mark your favorites
 • Block or unblock a device's internet access
 • Reserve a static IP address (DHCP)
 • Wake-on-LAN and one-tap ping
@@ -51,6 +53,7 @@ WIFI
 • Turn each band on or off
 • Change the network name (SSID) and password
 • See channel, security and number of connected devices
+• Nearby networks: a channel graph and a list with signal and security, to pick the best channel
 
 MONITOR
 • Live bandwidth graph per interface (WAN, LAN, WiFi)
@@ -76,7 +79,7 @@ LOG ALERTS (BETA)
 • Off by default
 
 MAKE IT YOURS
-• Light, dark or system theme, 11 color palettes, or your wallpaper colors (Android 12+)
+• Light, dark or system theme, 31 color palettes, or your wallpaper colors (Android 12+)
 • Adjustable text size
 • English, Hebrew, Russian and Arabic, with full right-to-left support
 
@@ -110,7 +113,7 @@ Troks Tomato Router Remote
 
 **Short description**
 ```
-ניהול ראוטר FreshTomato מהטלפון: מכשירים, WiFi, תעבורה בזמן אמת והפניית פורטים
+ניהול ראוטר FreshTomato ו-Tomato64: מכשירים, WiFi, תעבורה חיה והפניית פורטים
 ```
 
 **Full description**
@@ -121,7 +124,7 @@ Troks Tomato Router Remote שמה את ראוטר ה-FreshTomato או ה-Tomato6
 
 פרופילים
 • עד 5 פרופילים: כמה ראוטרים, או כמה משתמשים באותו ראוטר
-• כתובת לבית (מקומית) וכתובת מחוץ לבית (חיצונית) בכל פרופיל: האפליקציה מנסה קודם את המקומית, ואם היא לא עונה עוברת לחיצונית
+• כתובת לבית (מקומית) וכתובת מחוץ לבית (חיצונית) בכל פרופיל: האפליקציה מנסה קודם את המקומית, ואם היא לא עונה עוברת לחיצונית, ומתחברת דרכה מחדש כשיוצאים מהבית
 • פרופיל ברירת מחדל שנפתח בכל פעם
 • כניסה עם טביעת אצבע או זיהוי פנים
 • החלפת פרופיל ישירות מהמסך הראשי
@@ -129,10 +132,12 @@ Troks Tomato Router Remote שמה את ראוטר ה-FreshTomato או ה-Tomato6
 סקירה
 • דגם, גרסת קושחה, זמן פעולה, עומס מעבד וזיכרון במבט אחד
 • מצב חיבור האינטרנט (WAN), כתובת IP, שער (Gateway) ו-DNS
+• טמפרטורת המעבד עם גרף של שעה / 24 שעות, ב-°C או ב-°F
+• כרטיס לכל רדיו WiFi: ערוץ, רוחב וטמפרטורה
 
 מכשירים
 • המכשירים המחוברים עם שם, IP, MAC, תדר WiFi ועוצמת אות
-• סינון לפי סוג החיבור וסימון מועדפים
+• סינון לפי סוג החיבור, מיון לפי שם או IP, וסימון מועדפים
 • חסימה ושחרור של הגישה לאינטרנט
 • כתובת IP קבועה (DHCP)
 • Wake-on-LAN ופינג בלחיצה אחת
@@ -141,6 +146,7 @@ WiFi
 • הפעלה וכיבוי של כל תדר
 • שינוי שם הרשת (SSID) והסיסמה
 • ערוץ, אבטחה ומספר המכשירים המחוברים
+• רשתות בסביבה: גרף ערוצים ורשימה עם עוצמת אות ואבטחה, לבחירת הערוץ הטוב ביותר
 
 ניטור
 • גרף רוחב פס חי לכל ממשק (WAN, LAN, WiFi)
@@ -166,7 +172,7 @@ WiFi
 • כבוי כברירת מחדל
 
 התאמה אישית
-• ערכת נושא בהירה, כהה או לפי המערכת, 11 פלטות צבעים, או צבעי הטפט (Android 12 ומעלה)
+• ערכת נושא בהירה, כהה או לפי המערכת, 31 פלטות צבעים, או צבעי הטפט (Android 12 ומעלה)
 • גודל טקסט מתכוונן
 • עברית, אנגלית, רוסית וערבית, עם תמיכה מלאה בכתיבה מימין לשמאל
 
@@ -200,7 +206,7 @@ Troks Tomato Router Remote
 
 **Short description**
 ```
-Управление роутером FreshTomato: устройства, WiFi, трафик онлайн, проброс портов
+Управление роутерами FreshTomato и Tomato64: устройства, WiFi, трафик, порты
 ```
 
 **Full description**
@@ -211,7 +217,7 @@ Troks Tomato Router Remote – управление роутером с FreshTom
 
 ПРОФИЛИ
 • До 5 профилей: разные роутеры или разные пользователи одного роутера
-• Адреса «Дома» (локальный) и «Вне дома» (внешний) в каждом профиле: сначала приложение пробует локальный адрес, затем внешний
+• Адреса «Дома» (локальный) и «Вне дома» (внешний) в каждом профиле: сначала приложение пробует локальный адрес, затем внешний, и переподключается через него, когда вы уходите из дома
 • Профиль по умолчанию, который открывается при каждом запуске
 • Вход по отпечатку пальца или лицу
 • Смена профиля прямо с главного экрана
@@ -219,10 +225,12 @@ Troks Tomato Router Remote – управление роутером с FreshTom
 ОБЗОР
 • Модель, прошивка, время работы, загрузка ЦП и память
 • Состояние интернета (WAN), IP-адрес, шлюз и DNS
+• Температура ЦП с графиком за 1 час / 24 часа, в °C или °F
+• Карточка для каждого WiFi-радио: канал, ширина и температура
 
 УСТРОЙСТВА
 • Подключённые устройства: имя, IP, MAC, диапазон WiFi и уровень сигнала
-• Фильтр по типу подключения и избранное
+• Фильтр по типу подключения, сортировка по имени или IP и избранное
 • Блокировка и разблокировка доступа в интернет
 • Статический IP-адрес (DHCP)
 • Wake-on-LAN и пинг одним нажатием
@@ -231,6 +239,7 @@ WIFI
 • Включение и выключение каждого диапазона
 • Смена имени сети (SSID) и пароля
 • Канал, защита и число подключённых устройств
+• Сети поблизости: график каналов и список с сигналом и защитой, чтобы выбрать лучший канал
 
 МОНИТОР
 • График трафика в реальном времени по интерфейсам (WAN, LAN, WiFi)
@@ -256,7 +265,7 @@ WIFI
 • По умолчанию выключено
 
 ОФОРМЛЕНИЕ
-• Светлая, тёмная или системная тема, 11 цветовых палитр или цвета обоев (Android 12+)
+• Светлая, тёмная или системная тема, 31 цветовая палитра или цвета обоев (Android 12+)
 • Настраиваемый размер текста
 • Английский, иврит, русский и арабский, полная поддержка письма справа налево
 
@@ -290,7 +299,7 @@ Troks Tomato Router Remote
 
 **Short description**
 ```
-إدارة راوتر FreshTomato من هاتفك: الأجهزة، WiFi، حركة المرور المباشرة والمنافذ
+إدارة راوترات FreshTomato و Tomato64: الأجهزة، WiFi، حركة المرور، المنافذ
 ```
 
 **Full description**
@@ -301,7 +310,7 @@ Troks Tomato Router Remote
 
 الملفات الشخصية
 • حتى 5 ملفات: عدة راوترات، أو عدة مستخدمين على الراوتر نفسه
-• عنوان للمنزل (محلي) وعنوان خارج المنزل (خارجي) في كل ملف: يجرّب التطبيق العنوان المحلي أولًا ثم الخارجي
+• عنوان للمنزل (محلي) وعنوان خارج المنزل (خارجي) في كل ملف: يجرّب التطبيق العنوان المحلي أولًا ثم الخارجي، ويعيد الاتصال عبره عند مغادرة المنزل
 • ملف افتراضي يُفتح في كل مرة
 • الدخول ببصمة الإصبع أو الوجه
 • تبديل الملف مباشرة من الشاشة الرئيسية
@@ -309,10 +318,12 @@ Troks Tomato Router Remote
 نظرة عامة
 • الطراز والإصدار ومدة التشغيل وحمل المعالج والذاكرة بنظرة واحدة
 • حالة الإنترنت (WAN) وعنوان IP والبوابة و DNS
+• حرارة المعالج مع رسم بياني لساعة / 24 ساعة، بالدرجة المئوية أو الفهرنهايت
+• بطاقة لكل راديو WiFi: القناة والعرض والحرارة
 
 الأجهزة
 • الأجهزة المتصلة مع الاسم و IP و MAC ونطاق WiFi وقوة الإشارة
-• تصفية حسب نوع الاتصال وتحديد المفضلة
+• تصفية حسب نوع الاتصال، وترتيب حسب الاسم أو IP، وتحديد المفضلة
 • حظر الإنترنت عن أي جهاز وإلغاء الحظر
 • حجز عنوان IP ثابت (DHCP)
 • Wake-on-LAN و Ping بنقرة واحدة
@@ -321,6 +332,7 @@ WIFI
 • تشغيل كل نطاق وإيقافه
 • تغيير اسم الشبكة (SSID) وكلمة المرور
 • القناة والحماية وعدد الأجهزة المتصلة
+• الشبكات القريبة: رسم للقنوات وقائمة بقوة الإشارة والحماية، لاختيار أفضل قناة
 
 المراقبة
 • رسم بياني مباشر لعرض النطاق لكل واجهة (WAN, LAN, WiFi)
@@ -346,7 +358,7 @@ WIFI
 • متوقفة افتراضيًا
 
 التخصيص
-• مظهر فاتح أو داكن أو حسب النظام، و11 لوحة ألوان، أو ألوان خلفية الشاشة (Android 12 وأحدث)
+• مظهر فاتح أو داكن أو حسب النظام، و31 لوحة ألوان، أو ألوان خلفية الشاشة (Android 12 وأحدث)
 • حجم نص قابل للتعديل
 • الإنجليزية والعبرية والروسية والعربية، مع دعم كامل للكتابة من اليمين إلى اليسار
 
