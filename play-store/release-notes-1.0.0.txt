@@ -1,44 +1,44 @@
 <en-US>
 Troks Tomato Router Remote 1.0.0 – first official release!
 • Manage FreshTomato and Tomato64 routers from your phone
-• Overview: WAN status, CPU load and temperature, Wi-Fi radios
+• Overview: WAN, CPU load and temperature, Wi-Fi radios
 • Devices: block, static IP, Wake-on-LAN, ping
 • Wi-Fi: on/off, name and password, nearby networks
-• Live bandwidth and traffic history
-• Port forwarding, DDNS, ping, logs and more
+• Monitor: live bandwidth, traffic per device, router data
+• Port forwarding, DDNS, logs and more
 • Up to 5 router profiles, fingerprint sign-in
-• Free, open source, no ads. Try demo mode – no router needed
+• Free, open source, no ads. Try demo mode without a router
 </en-US>
 <iw-IL>
 Troks Tomato Router Remote 1.0.0 – הגרסה הרשמית הראשונה!
 • ניהול ראוטרים עם FreshTomato ו-Tomato64 מהטלפון
-• סקירה: מצב WAN, עומס וטמפרטורת מעבד, רדיו Wi-Fi
-• מכשירים: חסימה, IP קבוע, Wake-on-LAN ופינג
+• סקירה: WAN, עומס וטמפרטורת מעבד, רדיו Wi-Fi
+• מכשירים: חסימה, IP קבוע, Wake-on-LAN, פינג
 • Wi-Fi: הפעלה וכיבוי, שם וסיסמה, רשתות בסביבה
-• רוחב פס חי והיסטוריית תעבורה
-• הפניית פורטים, DDNS, פינג, יומנים ועוד
+• ניטור: רוחב פס חי, תעבורה לכל מכשיר, נתוני ראוטר
+• הפניית פורטים, DDNS, יומנים ועוד
 • עד 5 פרופילים של ראוטרים, כניסה בטביעת אצבע
-• חינם, קוד פתוח, בלי פרסומות. מצב הדגמה – בלי ראוטר
+• חינם, קוד פתוח, בלי פרסומות. מצב הדגמה בלי ראוטר
 </iw-IL>
 <ru-RU>
 Troks Tomato Router Remote 1.0.0 – первый официальный выпуск!
 • Управление роутерами FreshTomato и Tomato64 с телефона
-• Обзор: состояние WAN, загрузка и температура ЦП, Wi-Fi радио
+• Обзор: WAN, загрузка и температура ЦП, Wi-Fi радио
 • Устройства: блокировка, статический IP, Wake-on-LAN, пинг
 • Wi-Fi: вкл/выкл, имя и пароль, сети поблизости
-• Трафик в реальном времени и история
-• Проброс портов, DDNS, пинг, журналы и другое
+• Мониторинг: трафик в реальном времени, данные роутера
+• Проброс портов, DDNS, журналы и другое
 • До 5 профилей роутеров, вход по отпечатку
 • Бесплатно, открытый код, без рекламы. Демо-режим без роутера
 </ru-RU>
 <ar>
 Troks Tomato Router Remote 1.0.0 – أول إصدار رسمي!
 • إدارة راوترات FreshTomato و Tomato64 من هاتفك
-• نظرة عامة: حالة WAN، حمل المعالج وحرارته، راديو Wi-Fi
+• نظرة عامة: WAN، حمل المعالج وحرارته، راديو Wi-Fi
 • الأجهزة: الحظر، IP ثابت، Wake-on-LAN، Ping
 • Wi-Fi: تشغيل وإيقاف، الاسم وكلمة المرور، الشبكات القريبة
-• عرض النطاق المباشر وسجل حركة المرور
-• إعادة توجيه المنافذ، DDNS، Ping، السجلات والمزيد
+• المراقبة: عرض النطاق المباشر، حركة كل جهاز، بيانات الراوتر
+• إعادة توجيه المنافذ، DDNS، السجلات والمزيد
 • حتى 5 ملفات راوتر، الدخول بالبصمة
-• مجاني ومفتوح المصدر وبدون إعلانات. وضع تجريبي بدون راوتر
+• مجاني ومفتوح المصدر وبدون إعلانات. وضع تجريبي بلا راوتر
 </ar>

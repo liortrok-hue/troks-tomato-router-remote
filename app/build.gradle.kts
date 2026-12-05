@@ -32,8 +32,8 @@ android {
         applicationId = "com.troks.tomatorouter.remote"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.0.0-RC5"
+        versionCode = 21
+        versionName = "1.0.0"
     }
 
     signingConfigs {
