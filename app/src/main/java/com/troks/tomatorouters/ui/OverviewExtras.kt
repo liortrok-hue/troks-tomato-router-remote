@@ -88,8 +88,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.drawscope.scale
 import com.troks.tomatorouters.data.RadioInfo
-import com.troks.tomatorouters.data.TempHistory
-import com.troks.tomatorouters.data.TempSample
 
 class OverviewStrings(
     val temperature: String,
@@ -200,7 +198,6 @@ private fun toF(c: Int) = Math.round(c * 1.8 + 32).toInt()
 fun formatTemp(c: Int, fahrenheit: Boolean) = if (fahrenheit) "${toF(c)}°F" else "$c°C"
 
 /** "67°" or "153°" (unit shown elsewhere) */
-private fun shortTemp(c: Int, fahrenheit: Boolean) = "${if (fahrenheit) toF(c) else c}°"
 
 /** Warm colors for temperatures, readable on light and dark cards whatever the palette. */
 private class Warm(val text: Color, val line: Color, val fill: Color)
@@ -214,186 +211,6 @@ private fun warm(): Warm =
 fun warmTextColor(): Color = warm().text
 
 private val SPRING = spring<Float>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
-
-/** CPU card's temperature part: title with the °C / °F switch, then the graph of the last hour with its low and high. */
-@Composable
-fun CpuTempHistory() {
-    val o = LocalStrings.current.ov
-    val w = warm()
-    val all by TempHistory.samples.collectAsState()
-    // the hour ends now, so it keeps moving while the app is open (not stuck at the last reading)
-    val window = 3600L
-    val now = System.currentTimeMillis() / 1000
-    val pts = all.filter { now - it.at <= window }
-
-    val f = useFahrenheit()
-    val ctx = LocalContext.current.applicationContext
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(o.temperature, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        ConnectedToggle(listOf("°C", "°F"), if (f) 1 else 0) { TempUnit.set(ctx, it == 1) }
-    }
-    if (pts.size < 2) {
-        Text(o.collecting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-    val reveal = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        reveal.snapTo(0f)
-        reveal.animateTo(1f, tween(700))
-    }
-    val cs = MaterialTheme.colorScheme
-    val measurer = rememberTextMeasurer()
-    val haptic = LocalHapticFeedback.current
-    val timeFormat = remember { android.text.format.DateFormat.getTimeFormat(ctx) }
-    fun clock(t: Long): String = timeFormat.format(java.util.Date(t * 1000))
-    // finger on the graph: where (px), and the last place, so the bubble can shrink away there
-    var touchX by remember { mutableStateOf<Float?>(null) }
-    var lastX by remember { mutableStateOf(0f) }
-    val lastIndex = remember { intArrayOf(-1) } // not state: it changes while drawing
-    val bubble by animateFloatAsState(if (touchX != null) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow), label = "bubble")
-    val axisStyle = TextStyle(fontSize = 10.sp, color = cs.onSurfaceVariant)
-    val nowStyle = TextStyle(fontSize = 10.sp, color = cs.primary, fontWeight = FontWeight.Bold)
-    val bubbleStyle = TextStyle(fontSize = 12.sp, color = cs.onPrimary, fontWeight = FontWeight.Medium)
-    val bubbleBg = cs.primary
-    val axisLine = cs.outlineVariant
-    val dot = w.line
-    val surface = cs.surfaceContainerLow
-
-    // until a whole hour (or day) has been collected, the readings there are fill the width
-    val start = maxOf(now - window, pts.first().at)
-    val span = (now - start).coerceAtLeast(1)
-
-    Canvas(
-        Modifier
-            .fillMaxWidth()
-            .height(84.dp)
-            // a touch shows the reading under the finger; sideways drags move along the graph,
-            // while an up/down swipe still scrolls the page
-            .pointerInput(pts) {
-                detectTapGestures(onPress = { p ->
-                    touchX = p.x; lastX = p.x
-                    tryAwaitRelease()
-                    touchX = null
-                })
-            }
-            .pointerInput(pts) {
-                detectHorizontalDragGestures(
-                    onDragStart = { p -> touchX = p.x; lastX = p.x },
-                    onDragEnd = { touchX = null },
-                    onDragCancel = { touchX = null },
-                ) { change, _ ->
-                    change.consume()
-                    touchX = change.position.x; lastX = change.position.x
-                }
-            },
-    ) {
-        val lo = pts.minOf { it.c }
-        val hi = pts.maxOf { it.c }
-        val pad = maxOf(2f, (6 - (hi - lo)) / 2f)
-        val yLo = lo - pad
-        val yHi = hi + pad
-        val inset = 5.dp.toPx() // room for the end dot
-        val plotTop = 4.dp.toPx()
-        val plotBottom = size.height - 18.dp.toPx()
-        fun x(t: Long) = inset + (t - start).toFloat() / span * (size.width - 2 * inset)
-        fun y(c: Int) = plotBottom - 3.dp.toPx() - (c - yLo) / (yHi - yLo) * (plotBottom - plotTop - 8.dp.toPx())
-        // a gap where the app was closed: no line across time nobody measured
-        val gap = 180
-        val runs = mutableListOf(mutableListOf<TempSample>())
-        pts.forEachIndexed { i, p ->
-            if (i > 0 && p.at - pts[i - 1].at > gap) runs += mutableListOf<TempSample>()
-            runs.last() += p
-        }
-        clipRect(right = size.width * reveal.value) {
-            // across a gap, a faint dashed line keeps it one graph (no fill: nothing was measured there)
-            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
-            for (k in 1 until runs.size) {
-                val a = runs[k - 1].last()
-                val b = runs[k].first()
-                drawLine(
-                    w.line.copy(alpha = 0.45f), Offset(x(a.at), y(a.c)), Offset(x(b.at), y(b.c)),
-                    1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash,
-                )
-            }
-            for (run in runs) {
-                if (run.size == 1) {
-                    drawCircle(w.line, 2.dp.toPx(), Offset(x(run[0].at), y(run[0].c)))
-                    continue
-                }
-                val line = Path().apply {
-                    run.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.at), y(p.c)) else lineTo(x(p.at), y(p.c)) }
-                }
-                val area = Path().apply {
-                    addPath(line)
-                    lineTo(x(run.last().at), plotBottom)
-                    lineTo(x(run.first().at), plotBottom)
-                    close()
-                }
-                drawPath(area, w.fill)
-                drawPath(line, w.line, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-            val last = pts.last()
-            drawCircle(dot, 4.dp.toPx(), Offset(x(last.at), y(last.c)))
-        }
-
-        // time axis: round clock times (every 10 minutes for an hour, every 4 hours for a day,
-        // closer together while there's less history), and "now" at the end
-        drawLine(axisLine, Offset(0f, plotBottom), Offset(size.width, plotBottom), 1.dp.toPx())
-        val step = timeStep(span)
-        val nowLabel = measurer.measure(o.now, nowStyle)
-        val nowLeft = size.width - nowLabel.size.width
-        drawText(nowLabel, topLeft = Offset(nowLeft, plotBottom + 3.dp.toPx()))
-        val zone = java.util.TimeZone.getDefault()
-        // ticks on the local clock, not UTC: shift by the zone offset before rounding
-        val off = zone.getOffset(start * 1000) / 1000
-        var t = ((start + off + step - 1) / step) * step - off
-        var prevRight = -1f
-        while (t < now) {
-            val tx = x(t)
-            val label = measurer.measure(clock(t), axisStyle)
-            val left = (tx - label.size.width / 2f).coerceAtLeast(0f)
-            if (left > prevRight + 6.dp.toPx() && left + label.size.width < nowLeft - 6.dp.toPx()) {
-                drawLine(axisLine, Offset(tx, plotBottom), Offset(tx, plotBottom + 3.dp.toPx()), 1.dp.toPx())
-                drawText(label, topLeft = Offset(left, plotBottom + 3.dp.toPx()))
-                prevRight = left + label.size.width
-            }
-            t += step
-        }
-
-        // the reading under the finger: a line, a ring on the point, and a bubble that pops in
-        if (bubble > 0.01f) {
-            val fx = (touchX ?: lastX)
-            val p = pts.minBy { kotlin.math.abs(x(it.at) - fx) }
-            val i = pts.indexOf(p)
-            if (touchX != null && i != lastIndex[0]) {
-                lastIndex[0] = i
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-            val px = x(p.at)
-            val py = y(p.c)
-            drawLine(bubbleBg.copy(alpha = bubble), Offset(px, plotTop), Offset(px, plotBottom), 1.5.dp.toPx())
-            drawCircle(surface, 5.dp.toPx() * bubble, Offset(px, py))
-            drawCircle(dot, 5.dp.toPx() * bubble, Offset(px, py), style = Stroke(2.5.dp.toPx()))
-            val text = measurer.measure("${clock(p.at)} · ${formatTemp(p.c, f)}", bubbleStyle)
-            val bw = text.size.width + 20.dp.toPx()
-            val bh = text.size.height + 8.dp.toPx()
-            val bx = (px - bw / 2).coerceIn(0f, size.width - bw)
-            val by = (py - bh - 10.dp.toPx()).coerceAtLeast(0f)
-            // grows from its bottom middle, with a springy overshoot
-            scale(bubble, pivot = Offset(px.coerceIn(bx, bx + bw), by + bh)) {
-                drawRoundRect(bubbleBg, Offset(bx, by), Size(bw, bh), CornerRadius(bh / 2))
-                drawText(text, topLeft = Offset(bx + 10.dp.toPx(), by + 4.dp.toPx()))
-            }
-        } else if (touchX == null) {
-            lastIndex[0] = -1
-        }
-    }
-    Row {
-        Text("${o.low} ${shortTemp(pts.minOf { it.c }, f)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
-        Text("${o.high} ${shortTemp(pts.maxOf { it.c }, f)}", style = MaterialTheme.typography.labelMedium, color = w.text)
-    }
-}
 
 /**
  * Options on one pill-shaped track; a filled pill slides to the chosen one with a springy

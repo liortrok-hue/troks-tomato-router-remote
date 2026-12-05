@@ -1,8 +1,46 @@
 package com.troks.tomatorouters.ui
 
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import android.content.Context
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.collectAsState
+import com.troks.tomatorouters.data.MetricHistory
+import com.troks.tomatorouters.data.MetricSample
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.TouchApp
@@ -97,19 +135,465 @@ private const val HISTORY = 60 // samples = 2 minutes
 data class Rate(val down: Double, val up: Double)
 
 @Composable
-fun MonitorScreen(api: RouterApi, toast: (String) -> Unit) {
+fun MonitorScreen(api: RouterApi, toast: (String) -> Unit, historyKey: String) {
     val s = LocalStrings.current
     var page by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-            ChipChoice(listOf(s.mon.bandwidth, s.mon.ipTraffic), listOf(Icons.AutoMirrored.Outlined.ShowChart, Icons.Outlined.Lan), page, fill = true) { page = it }
+            ChipChoice(
+                listOf(s.mon.bandwidth, s.mon.ipTraffic, s.mon.routerData),
+                listOf(Icons.AutoMirrored.Outlined.ShowChart, Icons.Outlined.Lan, Icons.Outlined.QueryStats),
+                page,
+            ) { page = it }
         }
         when (page) {
             0 -> BandwidthSection(api, toast) { BandwidthPage(api) }
-            else -> IpTrafficPage(api, toast)
+            1 -> IpTrafficPage(api, toast)
+            else -> RouterDataPage(historyKey)
         }
     }
 }
+
+// ---------------- Router data (Live Data: CPU, RAM, NVRAM, temperatures) ----------------
+
+/** Seconds without a reading: the app was closed, so the graph shows a gap there. */
+private const val METRIC_GAP = 180L
+private const val METRIC_WINDOW = 24 * 3600L
+/** Height of one metric card, and the space between cards (equal for every card, so dragging is exact). */
+private val CARD_HEIGHT = 250.dp
+private val CARD_GAP = 12.dp
+
+/** One metric: its name, icon, how to read it from a sample, and how to show a value. */
+private class MetricSpec(
+    val key: String,
+    val title: String,
+    val icon: ImageVector,
+    val value: (MetricSample) -> Double?,
+    val format: (Double) -> String,
+)
+
+@Composable
+private fun RouterDataPage(historyKey: String) {
+    val s = LocalStrings.current
+    val m = s.mon
+    val ctx = LocalContext.current.applicationContext
+    val all by MetricHistory.samples.collectAsState()
+    LaunchedEffect(historyKey) { MetricHistory.open(ctx, historyKey) }
+    val f = useFahrenheit()
+    val now = System.currentTimeMillis() / 1000
+    val specs = listOf(
+        MetricSpec("load", m.metricLoad, Icons.Outlined.QueryStats, { it.load }, { String.format(Locale.US, "%.2f", it) }),
+        MetricSpec("cpu", m.metricCpu, Icons.Outlined.QueryStats, { it.cpuPct }, { String.format(Locale.US, "%.0f%%", it) }),
+        MetricSpec("ram", m.metricRam, Icons.Outlined.QueryStats, { it.ramPct }, { String.format(Locale.US, "%.1f%%", it) }),
+        MetricSpec("nvram", m.metricNvram, Icons.Outlined.QueryStats, { it.nvramPct }, { String.format(Locale.US, "%.1f%%", it) }),
+        MetricSpec("cputemp", m.metricCpuTemp, Icons.Outlined.QueryStats, { it.cpuTempC?.toDouble() }, { formatTemp(it.roundToInt(), f) }),
+        MetricSpec("wifitemp", m.metricWifiTemp, Icons.Outlined.Wifi, { it.wifiTempC?.toDouble() }, { formatTemp(it.roundToInt(), f) }),
+    )
+    val byKey = specs.associateBy { it.key }
+    val prefs = remember { ctx.getSharedPreferences(ORDER_PREFS, Context.MODE_PRIVATE) }
+    // the cards' order: the user's saved order, with any new metric at the end
+    var order by remember { mutableStateOf(loadMetricOrder(prefs, specs.map { it.key })) }
+    // the order when edit mode started, so Cancel can go back to it
+    var orderAtStart by remember { mutableStateOf(order) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    var dragDy by remember { mutableFloatStateOf(0f) }
+    // where the finger is on the screen, and the visible part of the list (to scroll while dragging)
+    var fingerY by remember { mutableFloatStateOf(-1f) }
+    var viewTop by remember { mutableFloatStateOf(0f) }
+    var viewBottom by remember { mutableFloatStateOf(0f) }
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val stepPx = with(density) { (CARD_HEIGHT + CARD_GAP).toPx() }
+    val edgePx = with(density) { 80.dp.toPx() }
+    val speedPx = with(density) { 12.dp.toPx() }
+
+    // swaps the dragged card with its neighbour once the drag has passed half of the way
+    fun settle(key: String) {
+        val i = order.indexOf(key)
+        if (dragDy > stepPx / 2 && i < order.lastIndex) {
+            order = order.toMutableList().apply { removeAt(i); add(i + 1, key) }
+            dragDy -= stepPx
+        } else if (dragDy < -stepPx / 2 && i > 0) {
+            order = order.toMutableList().apply { removeAt(i); add(i - 1, key) }
+            dragDy += stepPx
+        }
+        // the first card can't go above the list and the last one can't go below it (it would disappear)
+        val now = order.indexOf(key)
+        if (now == 0 && dragDy < 0f) dragDy = 0f
+        if (now == order.lastIndex && dragDy > 0f) dragDy = 0f
+    }
+
+    // finger near the top or bottom of the screen while dragging: the list scrolls, and the card stays under the finger
+    LaunchedEffect(dragKey) {
+        val key = dragKey ?: return@LaunchedEffect
+        while (true) {
+            val y = fingerY
+            val d = when {
+                y < 0f -> 0f
+                y < viewTop + edgePx -> -speedPx
+                y > viewBottom - edgePx -> speedPx
+                else -> 0f
+            }
+            if (d != 0f) {
+                scroll.scrollBy(d)
+                dragDy += d
+                settle(key)
+            }
+            delay(16)
+        }
+    }
+
+    // the Save / Cancel bar (or the hint) stays at the top; only the cards below scroll
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (editing) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = {
+                    saveMetricOrder(prefs, order)
+                    editing = false
+                }) { Text(m.saveOrder) }
+                Spacer(Modifier.width(12.dp))
+                OutlinedButton(onClick = {
+                    order = orderAtStart
+                    dragKey = null
+                    dragDy = 0f
+                    editing = false
+                }) { Text(m.cancelOrder) }
+            }
+        } else {
+            Text(m.reorderHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                // measured before the scroll modifier, so this is the visible part, not the whole content
+                .onGloballyPositioned { c ->
+                    viewTop = c.positionInRoot().y
+                    viewBottom = viewTop + c.size.height
+                }
+                .verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            order.forEach { key ->
+                val spec = byKey[key] ?: return@forEach
+                key(key) {
+                    val isDragging = dragKey == key
+                    MetricCard(
+                        spec = spec,
+                        all = all,
+                        now = now,
+                        editing = editing,
+                        dragging = isDragging,
+                        dragDy = if (isDragging) dragDy else 0f,
+                        onLongPress = {
+                            orderAtStart = order
+                            editing = true
+                        },
+                        onDragStart = { startY -> dragKey = key; dragDy = 0f; fingerY = startY },
+                        onDrag = { dy ->
+                            dragDy += dy
+                            // the finger's place on the screen: where it started plus how far it has moved
+                            fingerY += dy
+                            settle(key)
+                        },
+                        onDragEnd = { dragKey = null; dragDy = 0f; fingerY = -1f },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val ORDER_PREFS = "router_data_order"
+
+private fun loadMetricOrder(prefs: android.content.SharedPreferences, keys: List<String>): List<String> {
+    val saved = prefs.getString("order", "").orEmpty().split(",").filter { it in keys }
+    return saved + keys.filter { it !in saved }
+}
+
+private fun saveMetricOrder(prefs: android.content.SharedPreferences, order: List<String>) {
+    prefs.edit().putString("order", order.joinToString(",")).apply()
+}
+
+/**
+ * A card per metric, stacked: the latest value, then its last 24 hours as a graph. Holding a card
+ * for 2 seconds starts the edit mode: the cards wobble and show a grip on the right to drag them.
+ */
+@Composable
+private fun MetricCard(
+    spec: MetricSpec,
+    all: List<MetricSample>,
+    now: Long,
+    editing: Boolean,
+    dragging: Boolean,
+    dragDy: Float,
+    onLongPress: () -> Unit,
+    onDragStart: (Float) -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+) {
+    val s = LocalStrings.current
+    val cs = MaterialTheme.colorScheme
+    val slop = LocalViewConfiguration.current.touchSlop
+    val pts = remember(all, now) {
+        all.filter { now - it.at <= METRIC_WINDOW }.mapNotNull { sample -> spec.value(sample)?.let { sample.at to it } }
+    }
+    val wobble by rememberInfiniteTransition(label = "wobble").animateFloat(
+        initialValue = -0.8f,
+        targetValue = 0.8f,
+        animationSpec = infiniteRepeatable(tween(110), RepeatMode.Reverse),
+        label = "wobble",
+    )
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .height(CARD_HEIGHT)
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer {
+                rotationZ = if (editing && !dragging) wobble else 0f
+                translationY = dragDy
+            }
+            .then(
+                if (editing) Modifier
+                else Modifier.pointerInput(Unit) {
+                    // a hold of 3 seconds (without moving) starts the edit mode
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val ended = withTimeoutOrNull(3000L) {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.first()
+                                if (!change.pressed || (change.position - down.position).getDistance() > slop) {
+                                    return@withTimeoutOrNull true
+                                }
+                            }
+                            @Suppress("UNREACHABLE_CODE")
+                            true
+                        }
+                        if (ended == null) onLongPress()
+
+                    }
+                }
+            ),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(spec.icon, size = 36.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(spec.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(
+                    pts.lastOrNull()?.second?.let(spec.format) ?: "–",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.primary,
+                )
+                if (editing) {
+                    Spacer(Modifier.width(8.dp))
+                    DragGrip(onDragStart, onDrag, onDragEnd)
+                }
+            }
+            if (pts.size < 2) {
+                Text(s.mon.collecting, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            } else {
+                MetricChart(pts, now, spec.format, Modifier.fillMaxWidth().height(110.dp))
+                Row {
+                    Text(s.mon.last24h, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Text(
+                        "${s.mon.peak}: ${spec.format(pts.maxOf { it.second })}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The grip on the right of a card in edit mode: three lines; dragging it moves the card up or down. */
+@Composable
+private fun DragGrip(onDragStart: (Float) -> Unit, onDrag: (Float) -> Unit, onDragEnd: () -> Unit) {
+    // the grip's live coordinates (a holder, not state: no recomposition when it moves)
+    val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        Modifier
+            .size(36.dp)
+            .onGloballyPositioned { coords[0] = it }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    // where the finger is on the screen when the drag starts
+                    onDragStart = { p -> onDragStart(coords[0]?.localToRoot(p)?.y ?: -1f) },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragEnd,
+                ) { change, drag ->
+                    change.consume()
+                    onDrag(drag.y)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(width = 18.dp, height = 16.dp)) {
+            for (i in 0..2) {
+                val y = size.height * (0.1f + 0.4f * i)
+                drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            }
+        }
+    }
+}
+
+/**
+ * The graph of one metric over the last 24 hours. A finger on it shows the time and the value
+ * under it (like the temperature graph on the Overview). Time the app was closed is a gap.
+ */
+@Composable
+private fun MetricChart(pts: List<Pair<Long, Double>>, now: Long, format: (Double) -> String, modifier: Modifier) {
+    val s = LocalStrings.current
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current.applicationContext
+    val timeFormat = remember { android.text.format.DateFormat.getTimeFormat(ctx) }
+    fun clock(t: Long): String = timeFormat.format(java.util.Date(t * 1000))
+    val measurer = rememberTextMeasurer()
+    val haptic = LocalHapticFeedback.current
+    var touchX by remember { mutableStateOf<Float?>(null) }
+    var lastX by remember { mutableStateOf(0f) }
+    val lastIndex = remember { intArrayOf(-1) } // not state: it changes while drawing
+    val bubble by animateFloatAsState(
+        if (touchX != null) 1f else 0f,
+        spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+        label = "bubble",
+    )
+    val axisStyle = TextStyle(fontSize = 10.sp, color = cs.onSurfaceVariant)
+    val nowStyle = TextStyle(fontSize = 10.sp, color = cs.primary, fontWeight = FontWeight.Bold)
+    val bubbleStyle = TextStyle(fontSize = 12.sp, color = cs.onPrimary, fontWeight = FontWeight.Medium)
+    val lineColor = cs.primary
+    val fillColor = cs.primary.copy(alpha = 0.15f)
+    val axisLine = cs.outlineVariant
+    val surface = cs.surfaceContainerLow
+
+    val start = maxOf(now - METRIC_WINDOW, pts.first().first)
+    val span = (now - start).coerceAtLeast(1)
+
+    Canvas(
+        modifier
+            .pointerInput(pts) {
+                detectTapGestures(onPress = { p ->
+                    touchX = p.x; lastX = p.x
+                    tryAwaitRelease()
+                    touchX = null
+                })
+            }
+            .pointerInput(pts) {
+                detectHorizontalDragGestures(
+                    onDragStart = { p -> touchX = p.x; lastX = p.x },
+                    onDragEnd = { touchX = null },
+                    onDragCancel = { touchX = null },
+                ) { change, _ ->
+                    change.consume()
+                    touchX = change.position.x; lastX = change.position.x
+                }
+            },
+    ) {
+        val lo = pts.minOf { it.second }
+        val hi = pts.maxOf { it.second }
+        val pad = maxOf(0.5, (hi - lo) * 0.1)
+        val yLo = lo - pad
+        val yHi = hi + pad
+        val inset = 5.dp.toPx()
+        val plotTop = 4.dp.toPx()
+        val plotBottom = size.height - 18.dp.toPx()
+        fun x(t: Long) = inset + (t - start).toFloat() / span * (size.width - 2 * inset)
+        fun y(v: Double) = plotBottom - 3.dp.toPx() - ((v - yLo) / (yHi - yLo)).toFloat() * (plotBottom - plotTop - 8.dp.toPx())
+
+        // split into runs wherever the app was closed
+        val runs = ArrayList<MutableList<Pair<Long, Double>>>()
+        runs.add(mutableListOf())
+        pts.forEachIndexed { i, p ->
+            if (i > 0 && p.first - pts[i - 1].first > METRIC_GAP) runs.add(mutableListOf())
+            runs.last().add(p)
+        }
+        // across a gap, a faint dashed line keeps it one graph (no fill: nothing was measured there)
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+        for (k in 1 until runs.size) {
+            val a = runs[k - 1].last()
+            val b = runs[k].first()
+            drawLine(lineColor.copy(alpha = 0.45f), Offset(x(a.first), y(a.second)), Offset(x(b.first), y(b.second)), 1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash)
+        }
+        for (run in runs) {
+            if (run.size == 1) {
+                drawCircle(lineColor, 2.dp.toPx(), Offset(x(run[0].first), y(run[0].second)))
+                continue
+            }
+            val line = Path().apply {
+                run.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.first), y(p.second)) else lineTo(x(p.first), y(p.second)) }
+            }
+            val area = Path().apply {
+                addPath(line)
+                lineTo(x(run.last().first), plotBottom)
+                lineTo(x(run.first().first), plotBottom)
+                close()
+            }
+            drawPath(area, fillColor)
+            drawPath(line, lineColor, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        val last = pts.last()
+        drawCircle(lineColor, 4.dp.toPx(), Offset(x(last.first), y(last.second)))
+
+        // time axis: a tick every 4 hours on the local clock, and "now" at the end
+        drawLine(axisLine, Offset(0f, plotBottom), Offset(size.width, plotBottom), 1.dp.toPx())
+        val nowLabel = measurer.measure(s.ov.now, nowStyle)
+        val nowLeft = size.width - nowLabel.size.width
+        drawText(nowLabel, topLeft = Offset(nowLeft, plotBottom + 3.dp.toPx()))
+        val step = 4 * 3600L
+        val off = java.util.TimeZone.getDefault().getOffset(start * 1000) / 1000
+        var t = ((start + off + step - 1) / step) * step - off
+        var prevRight = -1f
+        while (t < now) {
+            val tx = x(t)
+            val label = measurer.measure(clock(t), axisStyle)
+            val left = (tx - label.size.width / 2f).coerceAtLeast(0f)
+            if (left > prevRight + 6.dp.toPx() && left + label.size.width < nowLeft - 6.dp.toPx()) {
+                drawLine(axisLine, Offset(tx, plotBottom), Offset(tx, plotBottom + 3.dp.toPx()), 1.dp.toPx())
+                drawText(label, topLeft = Offset(left, plotBottom + 3.dp.toPx()))
+                prevRight = left + label.size.width
+            }
+            t += step
+        }
+
+        // the reading under the finger: a line, a ring on the point, and a bubble that pops in
+        if (bubble > 0.01f) {
+            val fx = touchX ?: lastX
+            val p = pts.minBy { kotlin.math.abs(x(it.first) - fx) }
+            val i = pts.indexOf(p)
+            if (touchX != null && i != lastIndex[0]) {
+                lastIndex[0] = i
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            val px = x(p.first)
+            val py = y(p.second)
+            drawLine(lineColor.copy(alpha = bubble), Offset(px, plotTop), Offset(px, plotBottom), 1.5.dp.toPx())
+            drawCircle(surface, 5.dp.toPx() * bubble, Offset(px, py))
+            drawCircle(lineColor, 5.dp.toPx() * bubble, Offset(px, py), style = Stroke(2.5.dp.toPx()))
+            val text = measurer.measure("${clock(p.first)} · ${format(p.second)}", bubbleStyle)
+            val bw = text.size.width + 20.dp.toPx()
+            val bh = text.size.height + 8.dp.toPx()
+            val bx = (px - bw / 2).coerceIn(0f, size.width - bw)
+            val by = (py - bh - 10.dp.toPx()).coerceAtLeast(0f)
+            scale(bubble, pivot = Offset(px.coerceIn(bx, bx + bw), by + bh)) {
+                drawRoundRect(lineColor, Offset(bx, by), Size(bw, bh), CornerRadius(bh / 2))
+                drawText(text, topLeft = Offset(bx + 10.dp.toPx(), by + 4.dp.toPx()))
+            }
+        } else if (touchX == null) {
+            lastIndex[0] = -1
+        }
+    }
+}
+
+// ---------------- Bandwidth (bwm-realtime) ----------------
 
 // ---------------- Bandwidth (bwm-realtime) ----------------
 

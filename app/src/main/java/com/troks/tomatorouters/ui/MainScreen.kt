@@ -77,7 +77,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Wifi
 import com.troks.tomatorouters.data.RouterApi
-import com.troks.tomatorouters.data.TempHistory
+import com.troks.tomatorouters.data.MetricHistory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -140,7 +140,8 @@ fun MainScreen(api: RouterApi, vm: AppViewModel) {
                     wan = p.wan
                     if (p.uptime != null) uptime = p.uptime
                     // the Overview's temperature graph fills up on every tab while the app is open
-                    p.cpuTempC?.let { TempHistory.add(context.applicationContext, vm.tempHistoryKey, it) }
+                    // the Monitor's "Router data" graphs, on the same poll
+                    MetricHistory.record(context.applicationContext, vm.tempHistoryKey, p)
                 }
                 delay(15_000)
             }
@@ -353,10 +354,10 @@ fun MainScreen(api: RouterApi, vm: AppViewModel) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (session != null && link != null) LinkBanner(session, link, toast)
             Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalLinkEpoch provides (link?.epoch ?: 0)) { when (tab) {
-                0 -> DashboardScreen(api, vm.tempHistoryKey)
+                0 -> DashboardScreen(api)
                 1 -> DevicesScreen(api, toast)
                 2 -> WifiScreen(api, toast)
-                3 -> MonitorScreen(api, toast)
+                3 -> MonitorScreen(api, toast, vm.tempHistoryKey)
                 4 -> ManageScreen(api, toast, onLogout = vm::logout)
                 5 -> ToolsScreen(api, initialHost = "", toast = toast)
             } } }

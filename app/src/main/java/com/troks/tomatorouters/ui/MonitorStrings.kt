@@ -46,6 +46,16 @@ class MonitorStrings(
     val logCount: (Int) -> String,
     val noMatches: String,
     val pullToRefresh: String,
+    val routerData: String,
+    val saveOrder: String,
+    val cancelOrder: String,
+    val reorderHint: String,
+    val metricLoad: String,
+    val metricCpu: String,
+    val metricRam: String,
+    val metricNvram: String,
+    val metricCpuTemp: String,
+    val metricWifiTemp: String,
 )
 
 val HebrewMonitor = MonitorStrings(
@@ -92,6 +102,16 @@ val HebrewMonitor = MonitorStrings(
     logCount = { "$it שורות" },
     noMatches = "אין שורות מתאימות",
     pullToRefresh = "משוך את המסך למטה כדי לרענן את הרשימה",
+    routerData = "נתוני ראוטר בזמן אמת",
+    saveOrder = "שמור",
+    cancelOrder = "ביטול",
+    reorderHint = "כדי לשנות את הסדר, החזק כ-3 שניות על אחד הכרטיסים, ואז גרור אותו למעלה או למטה.",
+    metricLoad = "עומס מעבד (דקה)",
+    metricCpu = "ניצול מעבד",
+    metricRam = "זיכרון (RAM)",
+    metricNvram = "NVRAM",
+    metricCpuTemp = "טמפרטורת מעבד",
+    metricWifiTemp = "טמפרטורת WiFi 2.4 GHz",
 )
 
 val EnglishMonitor = MonitorStrings(
@@ -138,6 +158,16 @@ val EnglishMonitor = MonitorStrings(
     logCount = { "$it lines" },
     noMatches = "No matching lines",
     pullToRefresh = "Pull down to refresh the list",
+    routerData = "Live router data",
+    saveOrder = "Save",
+    cancelOrder = "Cancel",
+    reorderHint = "To change the order, hold a card for about 3 seconds, then drag it up or down.",
+    metricLoad = "CPU load (1 min)",
+    metricCpu = "CPU usage",
+    metricRam = "RAM",
+    metricNvram = "NVRAM",
+    metricCpuTemp = "CPU temperature",
+    metricWifiTemp = "Wi-Fi 2.4 GHz temperature",
 )
 
 val RussianMonitor = MonitorStrings(
@@ -184,6 +214,16 @@ val RussianMonitor = MonitorStrings(
     logCount = { "Строк: $it" },
     noMatches = "Нет подходящих строк",
     pullToRefresh = "Потяните вниз, чтобы обновить список",
+    routerData = "Данные роутера в реальном времени",
+    saveOrder = "Сохранить",
+    cancelOrder = "Отмена",
+    reorderHint = "Чтобы изменить порядок, удерживайте карточку около 3 секунд и перетащите её вверх или вниз.",
+    metricLoad = "Нагрузка CPU (1 мин)",
+    metricCpu = "Загрузка CPU",
+    metricRam = "RAM",
+    metricNvram = "NVRAM",
+    metricCpuTemp = "Температура CPU",
+    metricWifiTemp = "Температура Wi-Fi 2.4 ГГц",
 )
 
 val ArabicMonitor = MonitorStrings(
@@ -230,4 +270,14 @@ val ArabicMonitor = MonitorStrings(
     logCount = { "$it سطر" },
     noMatches = "لا توجد أسطر مطابقة",
     pullToRefresh = "اسحب للأسفل لتحديث القائمة",
+    routerData = "بيانات الراوتر المباشرة",
+    saveOrder = "حفظ",
+    cancelOrder = "إلغاء",
+    reorderHint = "لتغيير الترتيب، اضغط مع الاستمرار على البطاقة نحو 3 ثوانٍ ثم اسحبها للأعلى أو للأسفل.",
+    metricLoad = "حمل المعالج (دقيقة)",
+    metricCpu = "استخدام المعالج",
+    metricRam = "الذاكرة (RAM)",
+    metricNvram = "NVRAM",
+    metricCpuTemp = "حرارة المعالج",
+    metricWifiTemp = "حرارة Wi-Fi 2.4 GHz",
 )

@@ -76,6 +76,12 @@ fun SettingsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 AppLanguage.entries.indexOf(vm.language),
             ) { vm.changeLanguage(AppLanguage.entries[it]) }
 
+            // temperatures everywhere in the app: °C by default
+            val ctx = LocalContext.current.applicationContext
+            val fahrenheit = useFahrenheit()
+            SettingLabel(s.ov.temperature)
+            SegmentedChoice(listOf("°C", "°F"), if (fahrenheit) 1 else 0) { TempUnit.set(ctx, it == 1) }
+
             SettingLabel(s.theme)
             SegmentedChoice(
                 ThemeMode.entries.map { it.label(s) },

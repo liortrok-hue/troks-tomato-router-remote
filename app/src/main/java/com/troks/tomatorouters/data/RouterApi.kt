@@ -336,15 +336,51 @@ class RouterApi(val client: RouterShell) {
     /** Light poll for the top bar's status pill. */
     suspend fun wanState(): WanState = pulse().wan
 
-    class Pulse(val wan: WanState, val uptime: Long?, val cpuTempC: Int?)
+    /**
+     * What the router reports on each poll: [cpuStat] is the first line of /proc/stat (for the CPU
+     * share, from two polls), [loadAvg] the load average text, [memUsedKb] / [memTotalKb] the RAM,
+     * [nvramBytes] the size of the NVRAM settings, [wifiTempC] the 2.4 GHz radio (null if unknown).
+     */
+    class Pulse(
+        val wan: WanState,
+        val uptime: Long?,
+        val cpuTempC: Int?,
+        val loadAvg: String? = null,
+        val cpuStat: String? = null,
+        val memTotalKb: Long? = null,
+        val memUsedKb: Long? = null,
+        val nvramBytes: Long? = null,
+        val wifiTempC: Int? = null,
+    )
 
-    /** Light poll for the header: internet status, router uptime in seconds and CPU temperature (null if unknown). */
+    /** Light poll for the header and the Monitor's router data: internet status, uptime, temperatures and load. */
     suspend fun pulse(): Pulse {
-        val s = sections(client.read("echo @@wanstate\n$WAN_STATE_SH\necho @@uptime; cat /proc/uptime\necho @@cputemp\n$CPU_TEMP_SH"))
+        val s = sections(
+            client.read(
+                "echo @@wanstate\n$WAN_STATE_SH\necho @@uptime; cat /proc/uptime\necho @@cputemp\n$CPU_TEMP_SH\n" +
+                    "echo @@load; cat /proc/loadavg\necho @@stat; head -n1 /proc/stat\n" +
+                    "echo @@mem; grep -E '^(MemTotal|MemFree|Buffers|Cached):' /proc/meminfo\n" +
+                    "echo @@nvram; nvram show 2>/dev/null | wc -c\n" +
+                    "echo @@wifi; wl -i eth1 phy_tempsense 2>/dev/null",
+            ),
+        )
+        val mem = s["mem"].orEmpty().lines().associate { l ->
+            val p = l.split(Regex("\\s+"))
+            p[0].trimEnd(':') to (p.getOrNull(1)?.toLongOrNull() ?: 0L)
+        }
+        val total = mem["MemTotal"]
+        val free = mem["MemFree"]
+        val used = if (total != null && free != null) total - free - (mem["Buffers"] ?: 0L) - (mem["Cached"] ?: 0L) else null
         return Pulse(
             parseWanState(s["wanstate"]),
             s["uptime"]?.substringBefore(' ')?.substringBefore('.')?.trim()?.toLongOrNull(),
             parseCpuTemp(s["cputemp"]),
+            loadAvg = s["load"]?.split(Regex("\\s+"))?.take(3)?.joinToString(" "),
+            cpuStat = s["stat"]?.lines()?.firstOrNull { it.startsWith("cpu ") },
+            memTotalKb = total,
+            memUsedKb = used?.coerceAtLeast(0L),
+            nvramBytes = s["nvram"]?.trim()?.toLongOrNull(),
+            wifiTempC = Regex("^-?\\d+").find(s["wifi"].orEmpty())?.value?.toIntOrNull()?.takeIf { it > 0 }?.let { it / 2 + 20 },
         )
     }
 

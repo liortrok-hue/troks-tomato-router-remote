@@ -57,18 +57,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.troks.tomatorouters.data.RouterApi
-import com.troks.tomatorouters.data.TempHistory
 import com.troks.tomatorouters.data.RouterStatus
 import com.troks.tomatorouters.data.WanState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(api: RouterApi, historyKey: String) {
+fun DashboardScreen(api: RouterApi) {
     val s = LocalStrings.current
-    val ctx = LocalContext.current.applicationContext
     val state = rememberLoadState { api.status() }
-    LaunchedEffect(historyKey) { TempHistory.open(ctx, historyKey) }
-    LaunchedEffect(state.data) { state.data?.cpuTempC?.let { TempHistory.add(ctx, historyKey, it) } }
     AutoRefresh { state.refreshQuietly() }
 
     PullToRefreshBox(isRefreshing = state.loading && state.data != null, onRefresh = state::reload, modifier = Modifier.fillMaxSize()) {
@@ -175,7 +171,6 @@ private fun StatusContent(st: RouterStatus, s: Strings) {
             )
         }
         InfoRow(s.loadAvg, st.load)
-        if (st.cpuTempC != null) CpuTempHistory()
     }
     SectionCard(s.secWan, Modifier.riseIn(3), icon = Icons.Outlined.Public) {
         InfoRow(s.ipAddress, if (online) st.wanIp else s.notConnected)

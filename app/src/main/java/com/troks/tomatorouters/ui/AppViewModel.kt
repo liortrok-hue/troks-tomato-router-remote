@@ -137,7 +137,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteProfile(id: String) {
         if (api != null && id == connectedProfileId) logout()
         if (defaultProfileId == id) setDefaultProfile(id, false)
-        com.troks.tomatorouters.data.TempHistory.delete(getApplication(), id)
+        com.troks.tomatorouters.data.MetricHistory.delete(getApplication(), id)
         val list = profiles.filterNot { it.id == id }
         store.saveProfiles(list)
         profiles = list
