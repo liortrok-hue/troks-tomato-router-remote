@@ -126,7 +126,7 @@ fun DevicesScreen(api: RouterApi, toast: (String) -> Unit) {
             state.error?.let { item { ErrorBox(it, state::reload) } }
             val all = state.data
             if (all == null) {
-                if (state.error == null) item { LoadingBox() }
+                if (state.error == null) item { LoadingBox(state::reload) }
             } else {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

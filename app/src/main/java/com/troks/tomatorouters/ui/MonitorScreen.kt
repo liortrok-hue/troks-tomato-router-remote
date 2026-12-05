@@ -120,10 +120,11 @@ private fun BandwidthPage(api: RouterApi) {
     val history = remember { mutableStateMapOf<String, List<Rate>>() }
     var error by remember { mutableStateOf<Throwable?>(null) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var restartKey by remember { mutableIntStateOf(0) }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // polls only while the app is on screen (stops in the background, resumes on return)
-    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+    LaunchedEffect(restartKey, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         var last: Map<String, Counters>? = null
         var lastAt = 0L
         while (true) {
@@ -169,11 +170,11 @@ private fun BandwidthPage(api: RouterApi) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        error?.let { ErrorBox(it) {} }
+        error?.let { ErrorBox(it) { restartKey++ } }
         if (current == null) {
             if (error == null) {
                 Text(s.mon.collecting, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LoadingBox()
+                LoadingBox { restartKey++ }
             }
             return@Column
         }
@@ -533,7 +534,7 @@ private fun IpTrafficPage(api: RouterApi, toast: (String) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        error?.let { ErrorBox(it) {} }
+        error?.let { ErrorBox(it) { restartKey++ } }
         if (disabled) {
             SectionCard(m.ipDisabled, icon = Icons.Outlined.QueryStats) {
                 Text(m.ipDisabledDesc, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
@@ -548,7 +549,7 @@ private fun IpTrafficPage(api: RouterApi, toast: (String) -> Unit) {
         if (r == null || list == null) {
             if (error == null) {
                 Text(m.collecting, color = cs.onSurfaceVariant)
-                LoadingBox()
+                LoadingBox { restartKey++ }
             }
             return@Column
         }

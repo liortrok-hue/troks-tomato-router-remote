@@ -25,7 +25,7 @@ internal fun DdnsPage(api: RouterApi, toast: (String) -> Unit, onBack: () -> Uni
     ManagePage(m.ddnsTitle, onBack, form.saving, form.dirty && valid, onSave = { form.confirm = true }) {
         form.load.error?.let { ErrorBox(it, form.load::reload) }
         if (d == null) {
-            if (form.load.error == null) LoadingBox()
+            if (form.load.error == null) LoadingBox(form.load::reload)
             return@ManagePage
         }
         d.clients.forEachIndexed { i, c ->

@@ -190,7 +190,7 @@ private fun WanPage(api: RouterApi, toast: (String) -> Unit, onBack: () -> Unit)
     ManagePage(m.wanTitle, onBack, form.saving, form.dirty, onSave = { form.confirm = true }) {
         form.load.error?.let { ErrorBox(it, form.load::reload) }
         if (w == null) {
-            if (form.load.error == null) LoadingBox()
+            if (form.load.error == null) LoadingBox(form.load::reload)
             return@ManagePage
         }
         val set: (WanSettings) -> Unit = { form.edit = it }
@@ -249,7 +249,7 @@ private fun PortForwardPage(api: RouterApi, toast: (String) -> Unit, onBack: () 
     ManagePage(m.portFwdTitle, onBack, form.saving, form.dirty, onSave = { form.confirm = true }) {
         form.load.error?.let { ErrorBox(it, form.load::reload) }
         if (rules == null) {
-            if (form.load.error == null) LoadingBox()
+            if (form.load.error == null) LoadingBox(form.load::reload)
             return@ManagePage
         }
         if (rules.isEmpty()) Text(m.noRules, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
@@ -371,7 +371,7 @@ private fun DmzPage(api: RouterApi, toast: (String) -> Unit, onBack: () -> Unit)
     ManagePage(m.dmzTitle, onBack, form.saving, form.dirty && hostOk, onSave = { form.confirm = true }) {
         form.load.error?.let { ErrorBox(it, form.load::reload) }
         if (d == null) {
-            if (form.load.error == null) LoadingBox()
+            if (form.load.error == null) LoadingBox(form.load::reload)
             return@ManagePage
         }
         val set: (DmzSettings) -> Unit = { form.edit = it }
@@ -406,7 +406,7 @@ private fun AdminPage(api: RouterApi, toast: (String) -> Unit, onBack: () -> Uni
     ManagePage(m.adminTitle, onBack, form.saving, (form.dirty || pass.isNotEmpty()) && valid, onSave = { form.confirm = true }) {
         form.load.error?.let { ErrorBox(it, form.load::reload) }
         if (a == null) {
-            if (form.load.error == null) LoadingBox()
+            if (form.load.error == null) LoadingBox(form.load::reload)
             return@ManagePage
         }
         val set: (AdminSettings) -> Unit = { form.edit = it }

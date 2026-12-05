@@ -97,7 +97,7 @@ fun WifiScreen(api: RouterApi, toast: (String) -> Unit) {
             state.error?.let { ErrorBox(it, state::reload) }
             val nets = state.data
             if (nets == null) {
-                if (state.error == null) LoadingBox()
+                if (state.error == null) LoadingBox(state::reload)
             } else {
                 // the networks around the router first, then the router's own (folded)
                 NearbyCard(api, nearbyTick, Modifier.riseIn(0))

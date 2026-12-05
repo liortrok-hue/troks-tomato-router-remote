@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +69,7 @@ fun LinkBanner(session: RouterSession, link: Link, toast: (String) -> Unit) {
         if (link.state == LinkState.CONNECTED) wasLost = false
     }
     val lost = link.state == LinkState.LOST || (link.state == LinkState.RECONNECTING && wasLost)
+    val stalled = rememberStalled(link.state)
 
     val onHome: () -> Unit = {
         goingHome = true
@@ -115,10 +115,12 @@ fun LinkBanner(session: RouterSession, link: Link, toast: (String) -> Unit) {
                 }
                 Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                     if (goingHome || (lost && link.state == LinkState.RECONNECTING)) {
-                        CircularProgressIndicator(Modifier.padding(14.dp).size(20.dp), strokeWidth = 2.dp)
+                        MorphSpinner(size = 28.dp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                        // still reconnecting after 15 seconds: offer a retry as well
+                        if (stalled && !goingHome) RetryPrompt(s.retry, session::retry)
                     } else {
                         if (link.offerHome) TextButton(onClick = onHome) { Text(x.useHome) }
-                        if (lost) TextButton(onClick = session::retry) { Text(s.retry) }
+                        if (lost) RetryPrompt(s.retry, session::retry)
                     }
                 }
             }

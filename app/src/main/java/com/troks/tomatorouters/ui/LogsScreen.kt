@@ -129,7 +129,7 @@ fun LogsDialog(api: RouterApi, onClose: () -> Unit) {
                 ) {
                     when {
                         state.error != null -> Box(Modifier.padding(16.dp)) { ErrorBox(state.error!!, state::reload) }
-                        all == null -> LoadingBox()
+                        all == null -> LoadingBox(state::reload)
                         all === LOGS_OFF -> Text(
                             m.logsOff,
                             Modifier.padding(16.dp),

@@ -79,7 +79,7 @@ fun DashboardScreen(api: RouterApi, historyKey: String) {
             state.error?.let { ErrorBox(it, state::reload) }
             val st = state.data
             if (st == null) {
-                if (state.error == null) LoadingBox()
+                if (state.error == null) LoadingBox(state::reload)
             } else {
                 StatusContent(st, s)
             }

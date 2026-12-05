@@ -136,7 +136,7 @@ fun StaticIpPage(api: RouterApi, toast: (String) -> Unit, onBack: () -> Unit) {
     ManagePage(m.staticTitle, onBack, form.saving, form.dirty, onSave = { form.confirm = true }) {
         form.load.error?.let { ErrorBox(it, form.load::reload) }
         if (leases == null) {
-            if (form.load.error == null) LoadingBox()
+            if (form.load.error == null) LoadingBox(form.load::reload)
             return@ManagePage
         }
         if (leases.isEmpty()) Text(m.noLeases, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))

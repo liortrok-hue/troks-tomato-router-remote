@@ -305,7 +305,7 @@ private fun HistoryFrame(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             error?.let { ErrorBox(it, onRefresh) }
-            if (loading) LoadingBox() else content()
+            if (loading) LoadingBox(onRefresh) else content()
         }
     }
 }

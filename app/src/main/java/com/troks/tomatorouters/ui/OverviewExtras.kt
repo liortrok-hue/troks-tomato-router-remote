@@ -215,15 +215,15 @@ fun warmTextColor(): Color = warm().text
 
 private val SPRING = spring<Float>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
 
-/** CPU card's temperature part: title with a 1 h / 24 h switch, then the graph with its low and high. */
+/** CPU card's temperature part: title with the °C / °F switch, then the graph of the last hour with its low and high. */
 @Composable
 fun CpuTempHistory() {
     val o = LocalStrings.current.ov
     val w = warm()
-    var day by rememberSaveable { mutableStateOf(false) }
     val all by TempHistory.samples.collectAsState()
-    val window = if (day) 24 * 3600L else 3600L
-    val now = all.lastOrNull()?.at ?: (System.currentTimeMillis() / 1000)
+    // the hour ends now, so it keeps moving while the app is open (not stuck at the last reading)
+    val window = 3600L
+    val now = System.currentTimeMillis() / 1000
     val pts = all.filter { now - it.at <= window }
 
     val f = useFahrenheit()
@@ -231,15 +231,13 @@ fun CpuTempHistory() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(o.temperature, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         ConnectedToggle(listOf("°C", "°F"), if (f) 1 else 0) { TempUnit.set(ctx, it == 1) }
-        Spacer(Modifier.width(8.dp))
-        ConnectedToggle(listOf(o.hour, o.day), if (day) 1 else 0) { day = it == 1 }
     }
     if (pts.size < 2) {
         Text(o.collecting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     val reveal = remember { Animatable(0f) }
-    LaunchedEffect(day) {
+    LaunchedEffect(Unit) {
         reveal.snapTo(0f)
         reveal.animateTo(1f, tween(700))
     }
@@ -271,14 +269,14 @@ fun CpuTempHistory() {
             .height(84.dp)
             // a touch shows the reading under the finger; sideways drags move along the graph,
             // while an up/down swipe still scrolls the page
-            .pointerInput(pts, day) {
+            .pointerInput(pts) {
                 detectTapGestures(onPress = { p ->
                     touchX = p.x; lastX = p.x
                     tryAwaitRelease()
                     touchX = null
                 })
             }
-            .pointerInput(pts, day) {
+            .pointerInput(pts) {
                 detectHorizontalDragGestures(
                     onDragStart = { p -> touchX = p.x; lastX = p.x },
                     onDragEnd = { touchX = null },
@@ -300,7 +298,7 @@ fun CpuTempHistory() {
         fun x(t: Long) = inset + (t - start).toFloat() / span * (size.width - 2 * inset)
         fun y(c: Int) = plotBottom - 3.dp.toPx() - (c - yLo) / (yHi - yLo) * (plotBottom - plotTop - 8.dp.toPx())
         // a gap where the app was closed: no line across time nobody measured
-        val gap = if (day) 600 else 180
+        val gap = 180
         val runs = mutableListOf(mutableListOf<TempSample>())
         pts.forEachIndexed { i, p ->
             if (i > 0 && p.at - pts[i - 1].at > gap) runs += mutableListOf<TempSample>()
