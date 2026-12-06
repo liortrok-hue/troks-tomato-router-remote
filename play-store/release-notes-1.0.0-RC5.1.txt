@@ -1,0 +1,24 @@
+<en-US>
+What's new in 1.0.0-RC5.1:
+• Wi-Fi temperature for each radio, on both 2.4 GHz and 5 GHz
+• NVRAM usage is now correct on routers with more than 64 KB (Tomato64)
+• CPU load cards for 5 and 15 minutes, next to the 1 minute one
+</en-US>
+<iw-IL>
+מה חדש בגרסה 1.0.0-RC5.1:
+• טמפרטורת WiFi לכל רדיו, גם ב-2.4 GHz וגם ב-5 GHz
+• שימוש ב-NVRAM מוצג נכון בראוטרים עם יותר מ-64 KB (Tomato64)
+• כרטיסי עומס מעבד ל-5 ול-15 דקות, לצד כרטיס הדקה
+</iw-IL>
+<ru-RU>
+Что нового в 1.0.0-RC5.1:
+• Температура Wi-Fi для каждого радио, на 2.4 ГГц и 5 ГГц
+• Использование NVRAM теперь верно на роутерах с более чем 64 КБ (Tomato64)
+• Карточки нагрузки ЦП за 5 и 15 минут рядом с карточкой за 1 минуту
+</ru-RU>
+<ar>
+ما الجديد في الإصدار 1.0.0-RC5.1:
+• حرارة Wi-Fi لكل راديو، على 2.4 GHz و5 GHz
+• استخدام NVRAM أصبح صحيحًا على الراوترات التي تتجاوز 64 KB (Tomato64)
+• بطاقات حمل المعالج لمدة 5 و15 دقيقة بجانب بطاقة الدقيقة
+</ar>
