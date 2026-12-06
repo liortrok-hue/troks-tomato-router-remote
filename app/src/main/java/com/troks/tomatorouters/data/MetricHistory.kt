@@ -22,11 +22,16 @@ data class MetricSample(
     val cpuPct: Double?,
     /** RAM in use, 0..100 */
     val ramPct: Double?,
-    /** NVRAM in use, 0..100 (of 64 KB) */
+    /** NVRAM in use, 0..100 */
     val nvramPct: Double?,
     val cpuTempC: Int?,
     /** 2.4 GHz radio temperature */
     val wifiTempC: Int?,
+    /** 5 GHz radio temperature */
+    val wifi5TempC: Int? = null,
+    /** 5 and 15 minute load averages */
+    val load5: Double? = null,
+    val load15: Double? = null,
 )
 
 /**
@@ -37,8 +42,6 @@ data class MetricSample(
 object MetricHistory {
     private const val KEEP_SECONDS = 24 * 3600L
     private const val MIN_SPACING = 55L
-    /** NVRAM is 64 KB on these routers */
-    private const val NVRAM_BYTES = 64 * 1024.0
 
     private val lock = Mutex()
     private var key: String? = null
@@ -76,15 +79,18 @@ object MetricHistory {
             val list = byKey[key].orEmpty()
             if (list.isNotEmpty() && now - list.last().at < MIN_SPACING) return
             val ram = if (p.memTotalKb != null && p.memUsedKb != null && p.memTotalKb > 0) p.memUsedKb * 100.0 / p.memTotalKb else null
-            val nvram = p.nvramBytes?.let { it * 100.0 / NVRAM_BYTES }
+            val loads = p.loadAvg?.trim()?.split(Regex("\\s+"))?.map { it.toDoubleOrNull() }.orEmpty()
             val sample = MetricSample(
                 at = now,
-                load = p.loadAvg?.substringBefore(' ')?.toDoubleOrNull(),
+                load = loads.getOrNull(0),
                 cpuPct = cpu,
                 ramPct = ram,
-                nvramPct = nvram,
+                nvramPct = p.nvramPct,
                 cpuTempC = p.cpuTempC,
                 wifiTempC = p.wifiTempC,
+                wifi5TempC = p.wifi5TempC,
+                load5 = loads.getOrNull(1),
+                load15 = loads.getOrNull(2),
             )
             val next = (list + sample).filter { now - it.at <= KEEP_SECONDS }
             byKey[key] = next
@@ -121,6 +127,7 @@ object MetricHistory {
         listOf(
             s.at.toString(), s.load?.toString() ?: "-", s.cpuPct?.toString() ?: "-", s.ramPct?.toString() ?: "-",
             s.nvramPct?.toString() ?: "-", s.cpuTempC?.toString() ?: "-", s.wifiTempC?.toString() ?: "-",
+            s.wifi5TempC?.toString() ?: "-", s.load5?.toString() ?: "-", s.load15?.toString() ?: "-",
         ).joinToString(" ")
 
     private fun parse(line: String): MetricSample? {
@@ -131,9 +138,13 @@ object MetricHistory {
             load = p[1].toDoubleOrNull(),
             cpuPct = p[2].toDoubleOrNull(),
             ramPct = p[3].toDoubleOrNull(),
-            nvramPct = p[4].toDoubleOrNull(),
+            // older versions measured against 64 KB, which is wrong on routers with more NVRAM
+            nvramPct = p[4].toDoubleOrNull()?.takeIf { it <= 100.0 },
             cpuTempC = p[5].toIntOrNull(),
             wifiTempC = p[6].toIntOrNull(),
+            wifi5TempC = p.getOrNull(7)?.toIntOrNull(),
+            load5 = p.getOrNull(8)?.toDoubleOrNull(),
+            load15 = p.getOrNull(9)?.toDoubleOrNull(),
         )
     }
 }

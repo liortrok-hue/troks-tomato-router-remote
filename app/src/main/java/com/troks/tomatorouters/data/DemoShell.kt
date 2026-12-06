@@ -99,7 +99,12 @@ class DemoShell(
             "echo @@nearby" in c -> "@@nearby\n" + radiosOut() + nearbyOut()
             "echo @@arp" in c -> devicesOut()
             "echo @@name" in c -> statusOut()
-            "echo @@wanstate" in c -> "@@wanstate\nup\n@@uptime\n${1_209_600 + (System.nanoTime() - start) / 1_000_000_000}.42 2400000.00\n@@cputemp\n${demoCpuTemp()}"
+            "echo @@wanstate" in c -> "@@wanstate\nup\n@@uptime\n${1_209_600 + (System.nanoTime() - start) / 1_000_000_000}.42 2400000.00\n@@cputemp\n${demoCpuTemp()}" +
+                // the Monitor's live router data: load, CPU, RAM, NVRAM and the two radios' temperatures
+                "\n@@load\n0.18 0.12 0.09 1/142 4321\n@@stat\ncpu  ${System.nanoTime() / 1_000_000}0 0 500 ${System.nanoTime() / 400_000}0 0 0 0 0 0 0" +
+                "\n@@mem\nMemTotal: 255488 kB\nMemFree: 98304 kB\nBuffers: 8192 kB\nCached: 40960 kB" +
+                "\n@@nvramsize\nsize: 24577 bytes (106495 left)\n@@nvram\n24000" +
+                "\n@@radiotemps\nw 2 ${64 + Random.nextInt(3)}\nw 1 ${70 + Random.nextInt(3)}"
             "rstats-speed.js" in c -> demoSpeedOut()
             "rstats-history.js" in c -> demoHistoryOut()
             "nvram get log_file)" in c -> demoLogOut()

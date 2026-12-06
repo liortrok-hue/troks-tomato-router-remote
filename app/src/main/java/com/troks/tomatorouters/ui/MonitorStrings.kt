@@ -56,6 +56,9 @@ class MonitorStrings(
     val metricNvram: String,
     val metricCpuTemp: String,
     val metricWifiTemp: String,
+    val metricLoad5: String,
+    val metricLoad15: String,
+    val metricWifi5Temp: String,
 )
 
 val HebrewMonitor = MonitorStrings(
@@ -112,6 +115,9 @@ val HebrewMonitor = MonitorStrings(
     metricNvram = "NVRAM",
     metricCpuTemp = "טמפרטורת מעבד",
     metricWifiTemp = "טמפרטורת WiFi 2.4 GHz",
+    metricLoad5 = "עומס מעבד (5 דקות)",
+    metricLoad15 = "עומס מעבד (15 דקות)",
+    metricWifi5Temp = "טמפרטורת WiFi 5 GHz",
 )
 
 val EnglishMonitor = MonitorStrings(
@@ -168,6 +174,9 @@ val EnglishMonitor = MonitorStrings(
     metricNvram = "NVRAM",
     metricCpuTemp = "CPU temperature",
     metricWifiTemp = "Wi-Fi 2.4 GHz temperature",
+    metricLoad5 = "CPU load (5 min)",
+    metricLoad15 = "CPU load (15 min)",
+    metricWifi5Temp = "Wi-Fi 5 GHz temperature",
 )
 
 val RussianMonitor = MonitorStrings(
@@ -224,6 +233,9 @@ val RussianMonitor = MonitorStrings(
     metricNvram = "NVRAM",
     metricCpuTemp = "Температура CPU",
     metricWifiTemp = "Температура Wi-Fi 2.4 ГГц",
+    metricLoad5 = "Нагрузка CPU (5 мин)",
+    metricLoad15 = "Нагрузка CPU (15 мин)",
+    metricWifi5Temp = "Температура Wi-Fi 5 ГГц",
 )
 
 val ArabicMonitor = MonitorStrings(
@@ -280,4 +292,7 @@ val ArabicMonitor = MonitorStrings(
     metricNvram = "NVRAM",
     metricCpuTemp = "حرارة المعالج",
     metricWifiTemp = "حرارة Wi-Fi 2.4 GHz",
+    metricLoad5 = "حمل المعالج (5 دقائق)",
+    metricLoad15 = "حمل المعالج (15 دقيقة)",
+    metricWifi5Temp = "حرارة Wi-Fi 5 GHz",
 )

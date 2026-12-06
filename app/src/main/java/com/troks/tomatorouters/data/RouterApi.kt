@@ -232,6 +232,55 @@ internal fun parseCpuTemp(text: String?): Int? {
     return c.takeIf { it in 1..150 }
 }
 
+/**
+ * One line per radio, for the Monitor's Wi-Fi temperature graphs: "t <band> <milli-°C>" on Tomato64
+ * (hwmon of the phy), "w <band> <phy_tempsense>" on FreshTomato (needs DETECT_T64 first).
+ * Light on purpose: it runs on every poll.
+ */
+private val RADIO_TEMPS_SH = """
+    if [ -n "${'$'}T64" ]; then
+      for p in 0 1 2 3 4 5 6 7; do
+        [ ${'$'}p -ge ${'$'}T64N ] && break
+        [ -z "${'$'}(nvram get wifi_phy${'$'}{p}_ifaces)" ] && continue
+        echo "t ${'$'}(nvram get wifi_phy${'$'}{p}_band) ${'$'}(cat /sys/class/ieee80211/phy${'$'}p/hwmon*/temp1_input 2>/dev/null | head -n1)"
+      done
+    else
+      for u in 0 1 2 3; do
+        i=${'$'}(nvram get wl${'$'}{u}_ifname); [ -z "${'$'}i" ] && continue
+        echo "w ${'$'}(nvram get wl${'$'}{u}_nband) ${'$'}(wl -i ${'$'}i phy_tempsense 2>/dev/null | cut -d' ' -f1)"
+      done
+    fi
+""".trimIndent()
+
+/** Radio temperature (°C) by band name ("2.4GHz", "5GHz"…), the first radio of each band; from [RADIO_TEMPS_SH]. */
+internal fun parseRadioTemps(text: String?): Map<String, Int> {
+    val out = linkedMapOf<String, Int>()
+    for (line in text.orEmpty().lines()) {
+        val f = line.trim().split(Regex("\\s+"))
+        if (f.size < 3) continue
+        val raw = f[2].toIntOrNull() ?: continue
+        val c = if (f[0] == "t") raw / 1000 else if (raw > 0) raw / 2 + 20 else continue
+        if (c in 1..150) out.putIfAbsent(RouterApi.bandName(f[1]), c)
+    }
+    return out
+}
+
+/**
+ * How full the NVRAM is, in percent. The router's own "size: N bytes (M left)" line (printed on stderr by
+ * `nvram show`) says it for any NVRAM size; without it, the size of the dump against the 64 KB of
+ * the older routers, or null when it is bigger than that (the real capacity is then unknown).
+ */
+internal fun parseNvramPercent(sizeLine: String?, dumpBytes: Long?): Double? {
+    val m = Regex("""size:\s*(\d+)\s*bytes\s*\((\d+)\s*left\)""").find(sizeLine.orEmpty())
+    if (m != null) {
+        val used = m.groupValues[1].toDouble()
+        val total = used + m.groupValues[2].toDouble()
+        if (total > 0) return (used * 100.0 / total).coerceIn(0.0, 100.0)
+    }
+    val bytes = dumpBytes?.takeIf { it > 0 } ?: return null
+    return (bytes * 100.0 / (64 * 1024)).takeIf { it <= 100.0 }
+}
+
 private fun parseWanState(s: String?) = when (s?.trim()) {
     "up" -> WanState.UP
     "connecting" -> WanState.CONNECTING
@@ -339,7 +388,7 @@ class RouterApi(val client: RouterShell) {
     /**
      * What the router reports on each poll: [cpuStat] is the first line of /proc/stat (for the CPU
      * share, from two polls), [loadAvg] the load average text, [memUsedKb] / [memTotalKb] the RAM,
-     * [nvramBytes] the size of the NVRAM settings, [wifiTempC] the 2.4 GHz radio (null if unknown).
+     * [nvramPct] how full the NVRAM is, [wifiTempC] / [wifi5TempC] the 2.4 and 5 GHz radios (null if unknown).
      */
     class Pulse(
         val wan: WanState,
@@ -349,8 +398,9 @@ class RouterApi(val client: RouterShell) {
         val cpuStat: String? = null,
         val memTotalKb: Long? = null,
         val memUsedKb: Long? = null,
-        val nvramBytes: Long? = null,
+        val nvramPct: Double? = null,
         val wifiTempC: Int? = null,
+        val wifi5TempC: Int? = null,
     )
 
     /** Light poll for the header and the Monitor's router data: internet status, uptime, temperatures and load. */
@@ -360,10 +410,12 @@ class RouterApi(val client: RouterShell) {
                 "echo @@wanstate\n$WAN_STATE_SH\necho @@uptime; cat /proc/uptime\necho @@cputemp\n$CPU_TEMP_SH\n" +
                     "echo @@load; cat /proc/loadavg\necho @@stat; head -n1 /proc/stat\n" +
                     "echo @@mem; grep -E '^(MemTotal|MemFree|Buffers|Cached):' /proc/meminfo\n" +
+                    "echo @@nvramsize; nvram show 2>&1 >/dev/null | grep '^size:'\n" +
                     "echo @@nvram; nvram show 2>/dev/null | wc -c\n" +
-                    "echo @@wifi; wl -i eth1 phy_tempsense 2>/dev/null",
+                    "echo @@radiotemps\n$DETECT_T64\n$RADIO_TEMPS_SH",
             ),
         )
+        val radioTemps = parseRadioTemps(s["radiotemps"])
         val mem = s["mem"].orEmpty().lines().associate { l ->
             val p = l.split(Regex("\\s+"))
             p[0].trimEnd(':') to (p.getOrNull(1)?.toLongOrNull() ?: 0L)
@@ -379,8 +431,9 @@ class RouterApi(val client: RouterShell) {
             cpuStat = s["stat"]?.lines()?.firstOrNull { it.startsWith("cpu ") },
             memTotalKb = total,
             memUsedKb = used?.coerceAtLeast(0L),
-            nvramBytes = s["nvram"]?.trim()?.toLongOrNull(),
-            wifiTempC = Regex("^-?\\d+").find(s["wifi"].orEmpty())?.value?.toIntOrNull()?.takeIf { it > 0 }?.let { it / 2 + 20 },
+            nvramPct = parseNvramPercent(s["nvramsize"], s["nvram"]?.trim()?.toLongOrNull()),
+            wifiTempC = radioTemps[RouterApi.bandName("2")],
+            wifi5TempC = radioTemps[RouterApi.bandName("1")],
         )
     }
 

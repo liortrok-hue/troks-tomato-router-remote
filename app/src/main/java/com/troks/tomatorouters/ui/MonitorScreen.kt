@@ -183,11 +183,14 @@ private fun RouterDataPage(historyKey: String) {
     val now = System.currentTimeMillis() / 1000
     val specs = listOf(
         MetricSpec("load", m.metricLoad, Icons.Outlined.QueryStats, { it.load }, { String.format(Locale.US, "%.2f", it) }),
+        MetricSpec("load5", m.metricLoad5, Icons.Outlined.QueryStats, { it.load5 }, { String.format(Locale.US, "%.2f", it) }),
+        MetricSpec("load15", m.metricLoad15, Icons.Outlined.QueryStats, { it.load15 }, { String.format(Locale.US, "%.2f", it) }),
         MetricSpec("cpu", m.metricCpu, Icons.Outlined.QueryStats, { it.cpuPct }, { String.format(Locale.US, "%.0f%%", it) }),
         MetricSpec("ram", m.metricRam, Icons.Outlined.QueryStats, { it.ramPct }, { String.format(Locale.US, "%.1f%%", it) }),
         MetricSpec("nvram", m.metricNvram, Icons.Outlined.QueryStats, { it.nvramPct }, { String.format(Locale.US, "%.1f%%", it) }),
         MetricSpec("cputemp", m.metricCpuTemp, Icons.Outlined.QueryStats, { it.cpuTempC?.toDouble() }, { formatTemp(it.roundToInt(), f) }),
         MetricSpec("wifitemp", m.metricWifiTemp, Icons.Outlined.Wifi, { it.wifiTempC?.toDouble() }, { formatTemp(it.roundToInt(), f) }),
+        MetricSpec("wifi5temp", m.metricWifi5Temp, Icons.Outlined.Wifi, { it.wifi5TempC?.toDouble() }, { formatTemp(it.roundToInt(), f) }),
     )
     val byKey = specs.associateBy { it.key }
     val prefs = remember { ctx.getSharedPreferences(ORDER_PREFS, Context.MODE_PRIVATE) }
