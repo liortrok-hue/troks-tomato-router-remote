@@ -7,7 +7,14 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Switch
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -159,9 +166,8 @@ fun MonitorScreen(api: RouterApi, toast: (String) -> Unit, historyKey: String) {
 /** Seconds without a reading: the app was closed, so the graph shows a gap there. */
 private const val METRIC_GAP = 180L
 private const val METRIC_WINDOW = 24 * 3600L
-/** Height of one metric card, and the space between cards (equal for every card, so dragging is exact). */
+/** Height of one metric card. */
 private val CARD_HEIGHT = 250.dp
-private val CARD_GAP = 12.dp
 
 /** One metric: its name, icon, how to read it from a sample, and how to show a value. */
 private class MetricSpec(
@@ -198,122 +204,67 @@ private fun RouterDataPage(historyKey: String) {
     val prefs = remember { ctx.getSharedPreferences(ORDER_PREFS, Context.MODE_PRIVATE) }
     // the cards' order: the user's saved order, with any new metric at the end
     var order by remember(emulatedNvram) { mutableStateOf(loadMetricOrder(prefs, specs.map { it.key })) }
-    // the order when edit mode started, so Cancel can go back to it
-    var orderAtStart by remember { mutableStateOf(order) }
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var dragKey by remember { mutableStateOf<String?>(null) }
-    var dragDy by remember { mutableFloatStateOf(0f) }
-    // where the finger is on the screen, and the visible part of the list (to scroll while dragging)
-    var fingerY by remember { mutableFloatStateOf(-1f) }
-    var viewTop by remember { mutableFloatStateOf(0f) }
-    var viewBottom by remember { mutableFloatStateOf(0f) }
-    val scroll = rememberScrollState()
-    val density = LocalDensity.current
-    val stepPx = with(density) { (CARD_HEIGHT + CARD_GAP).toPx() }
-    val edgePx = with(density) { 80.dp.toPx() }
-    val speedPx = with(density) { 12.dp.toPx() }
+    // graphs the user switched off in the Customize sheet
+    var hidden by remember { mutableStateOf(loadHidden(prefs)) }
+    var customizing by rememberSaveable { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val shown = order.filter { it !in hidden && it in byKey }
 
-    // swaps the dragged card with its neighbour once the drag has passed half of the way
-    fun settle(key: String) {
-        val i = order.indexOf(key)
-        if (dragDy > stepPx / 2 && i < order.lastIndex) {
-            order = order.toMutableList().apply { removeAt(i); add(i + 1, key) }
-            dragDy -= stepPx
-        } else if (dragDy < -stepPx / 2 && i > 0) {
-            order = order.toMutableList().apply { removeAt(i); add(i - 1, key) }
-            dragDy += stepPx
-        }
-        // the first card can't go above the list and the last one can't go below it (it would disappear)
-        val now = order.indexOf(key)
-        if (now == 0 && dragDy < 0f) dragDy = 0f
-        if (now == order.lastIndex && dragDy > 0f) dragDy = 0f
-    }
-
-    // finger near the top or bottom of the screen while dragging: the list scrolls, and the card stays under the finger
-    LaunchedEffect(dragKey) {
-        val key = dragKey ?: return@LaunchedEffect
-        while (true) {
-            val y = fingerY
-            val d = when {
-                y < 0f -> 0f
-                y < viewTop + edgePx -> -speedPx
-                y > viewBottom - edgePx -> speedPx
-                else -> 0f
-            }
-            if (d != 0f) {
-                scroll.scrollBy(d)
-                dragDy += d
-                settle(key)
-            }
-            delay(16)
-        }
-    }
-
-    // the Save / Cancel bar (or the hint) stays at the top; only the cards below scroll
     Column(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (editing) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = {
-                    saveMetricOrder(prefs, order)
-                    editing = false
-                }) { Text(m.saveOrder) }
-                Spacer(Modifier.width(12.dp))
-                OutlinedButton(onClick = {
-                    order = orderAtStart
-                    dragKey = null
-                    dragDy = 0f
-                    editing = false
-                }) { Text(m.cancelOrder) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                m.reorderHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(12.dp))
+            FilledTonalButton(onClick = { customizing = true }) {
+                Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(m.customize)
             }
-        } else {
-            Text(m.reorderHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                // measured before the scroll modifier, so this is the visible part, not the whole content
-                .onGloballyPositioned { c ->
-                    viewTop = c.positionInRoot().y
-                    viewBottom = viewTop + c.size.height
-                }
-                .verticalScroll(scroll),
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            order.forEach { key ->
-                val spec = byKey[key] ?: return@forEach
+            if (shown.isEmpty()) {
+                Text(m.allHidden, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            shown.forEach { key ->
+                val spec = byKey.getValue(key)
                 key(key) {
-                    val isDragging = dragKey == key
-                    MetricCard(
-                        spec = spec,
-                        all = all,
-                        now = now,
-                        editing = editing,
-                        dragging = isDragging,
-                        dragDy = if (isDragging) dragDy else 0f,
-                        onLongPress = {
-                            orderAtStart = order
-                            editing = true
-                        },
-                        onDragStart = { startY -> dragKey = key; dragDy = 0f; fingerY = startY },
-                        onDrag = { dy ->
-                            dragDy += dy
-                            // the finger's place on the screen: where it started plus how far it has moved
-                            fingerY += dy
-                            settle(key)
-                        },
-                        onDragEnd = { dragKey = null; dragDy = 0f; fingerY = -1f },
-                    )
+                    MetricCard(spec, all, now) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        customizing = true
+                    }
                 }
             }
         }
     }
+
+    if (customizing) {
+        CustomizeSheet(
+            order = order.filter { it in byKey },
+            byKey = byKey,
+            hidden = hidden,
+            onOrder = { o -> order = o; saveMetricOrder(prefs, o) },
+            onToggle = { key ->
+                hidden = if (key in hidden) hidden - key else hidden + key
+                saveHidden(prefs, hidden)
+            },
+            onDismiss = { customizing = false },
+        )
+    }
 }
 
 private const val ORDER_PREFS = "router_data_order"
+private val ROW_HEIGHT = 60.dp
+private val ROW_GAP = 8.dp
 
 private fun loadMetricOrder(prefs: android.content.SharedPreferences, keys: List<String>): List<String> {
     val saved = prefs.getString("order", "").orEmpty().split(",").filter { it in keys }
@@ -328,22 +279,142 @@ private fun saveMetricOrder(prefs: android.content.SharedPreferences, order: Lis
     prefs.edit().putString("order", all.joinToString(",")).apply()
 }
 
+private fun loadHidden(prefs: android.content.SharedPreferences): Set<String> =
+    prefs.getString("hidden", "").orEmpty().split(",").filter { it.isNotEmpty() }.toSet()
+
+private fun saveHidden(prefs: android.content.SharedPreferences, hidden: Set<String>) {
+    prefs.edit().putString("hidden", hidden.joinToString(",")).apply()
+}
+
+/**
+ * The Customize sheet: one row per graph with a handle to drag it up or down and a switch to show
+ * or hide it. The lifted row grows a little, tilts and takes the primary container colour; the
+ * other rows slide out of its way with a spring.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomizeSheet(
+    order: List<String>,
+    byKey: Map<String, MetricSpec>,
+    hidden: Set<String>,
+    onOrder: (List<String>) -> Unit,
+    onToggle: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val m = LocalStrings.current.mon
+    val cs = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val stepPx = with(LocalDensity.current) { (ROW_HEIGHT + ROW_GAP).toPx() }
+    // the sheet's own copy, read live by the drag callbacks
+    var list by remember { mutableStateOf(order) }
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    var dragDy by remember { mutableFloatStateOf(0f) }
+
+    // swaps the dragged row with its neighbour once the drag has passed half of the way
+    fun settle(key: String) {
+        val i = list.indexOf(key)
+        if (dragDy > stepPx / 2 && i < list.lastIndex) {
+            list = list.toMutableList().apply { removeAt(i); add(i + 1, key) }
+            dragDy -= stepPx
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        } else if (dragDy < -stepPx / 2 && i > 0) {
+            list = list.toMutableList().apply { removeAt(i); add(i - 1, key) }
+            dragDy += stepPx
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        // the first row can't go above the list and the last one can't go below it
+        val now = list.indexOf(key)
+        if (now == 0 && dragDy < 0f) dragDy = 0f
+        if (now == list.lastIndex && dragDy > 0f) dragDy = 0f
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            Text(m.customizeTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(m.customizeHint, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            Spacer(Modifier.height(16.dp))
+            LazyColumn(
+                Modifier.weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(ROW_GAP),
+                userScrollEnabled = dragKey == null,
+            ) {
+                items(list, key = { it }) { key ->
+                    val spec = byKey[key] ?: return@items
+                    val dragging = dragKey == key
+                    val lift by animateFloatAsState(
+                        if (dragging) 1f else 0f,
+                        spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+                        label = "lift",
+                    )
+                    val on = key !in hidden
+                    Surface(
+                        shape = RoundedCornerShape(20.dp + 10.dp * lift),
+                        color = if (dragging) cs.primaryContainer else cs.surfaceContainerHigh,
+                        shadowElevation = 10.dp * lift,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(ROW_HEIGHT)
+                            .then(if (dragging) Modifier.zIndex(1f) else Modifier.animateItem())
+                            .graphicsLayer {
+                                translationY = if (dragging) dragDy else 0f
+                                scaleX = 1f + 0.04f * lift
+                                scaleY = 1f + 0.04f * lift
+                                rotationZ = -1.2f * lift
+                            },
+                    ) {
+                        Row(Modifier.padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            DragGrip(
+                                onDragStart = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    dragKey = key
+                                    dragDy = 0f
+                                },
+                                onDrag = { dy ->
+                                    dragDy += dy
+                                    settle(key)
+                                },
+                                onDragEnd = {
+                                    dragKey = null
+                                    dragDy = 0f
+                                    onOrder(list)
+                                },
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            IconBadge(spec.icon, size = 32.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                spec.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (on) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(checked = on, onCheckedChange = { onToggle(key) })
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
+                modifier = Modifier.align(Alignment.End),
+            ) { Text(m.done) }
+        }
+    }
+}
+
 /**
  * A card per metric, stacked: the latest value, then its last 24 hours as a graph. Holding a card
- * for 2 seconds starts the edit mode: the cards wobble and show a grip on the right to drag them.
+ * for 2 seconds (without moving) opens the Customize sheet.
  */
 @Composable
 private fun MetricCard(
     spec: MetricSpec,
     all: List<MetricSample>,
     now: Long,
-    editing: Boolean,
-    dragging: Boolean,
-    dragDy: Float,
     onLongPress: () -> Unit,
-    onDragStart: (Float) -> Unit,
-    onDrag: (Float) -> Unit,
-    onDragEnd: () -> Unit,
 ) {
     val s = LocalStrings.current
     val cs = MaterialTheme.colorScheme
@@ -351,42 +422,27 @@ private fun MetricCard(
     val pts = remember(all, now) {
         all.filter { now - it.at <= METRIC_WINDOW }.mapNotNull { sample -> spec.value(sample)?.let { sample.at to it } }
     }
-    val wobble by rememberInfiniteTransition(label = "wobble").animateFloat(
-        initialValue = -0.8f,
-        targetValue = 0.8f,
-        animationSpec = infiniteRepeatable(tween(110), RepeatMode.Reverse),
-        label = "wobble",
-    )
     Card(
         Modifier
             .fillMaxWidth()
             .height(CARD_HEIGHT)
-            .zIndex(if (dragging) 1f else 0f)
-            .graphicsLayer {
-                rotationZ = if (editing && !dragging) wobble else 0f
-                translationY = dragDy
-            }
-            .then(
-                if (editing) Modifier
-                else Modifier.pointerInput(Unit) {
-                    // a hold of 3 seconds (without moving) starts the edit mode
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val ended = withTimeoutOrNull(3000L) {
-                            while (true) {
-                                val change = awaitPointerEvent().changes.first()
-                                if (!change.pressed || (change.position - down.position).getDistance() > slop) {
-                                    return@withTimeoutOrNull true
-                                }
+            .pointerInput(Unit) {
+                // a hold of 2 seconds (without moving) opens the Customize sheet
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val ended = withTimeoutOrNull(2000L) {
+                        while (true) {
+                            val change = awaitPointerEvent().changes.first()
+                            if (!change.pressed || (change.position - down.position).getDistance() > slop) {
+                                return@withTimeoutOrNull true
                             }
-                            @Suppress("UNREACHABLE_CODE")
-                            true
                         }
-                        if (ended == null) onLongPress()
-
+                        @Suppress("UNREACHABLE_CODE")
+                        true
                     }
+                    if (ended == null) onLongPress()
                 }
-            ),
+            },
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
     ) {
@@ -401,10 +457,6 @@ private fun MetricCard(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.primary,
                 )
-                if (editing) {
-                    Spacer(Modifier.width(8.dp))
-                    DragGrip(onDragStart, onDrag, onDragEnd)
-                }
             }
             if (pts.size < 2) {
                 Text(s.mon.collecting, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -423,7 +475,7 @@ private fun MetricCard(
     }
 }
 
-/** The grip on the right of a card in edit mode: three lines; dragging it moves the card up or down. */
+/** The handle of a row in the Customize sheet: three lines; dragging it moves the row up or down. */
 @Composable
 private fun DragGrip(onDragStart: (Float) -> Unit, onDrag: (Float) -> Unit, onDragEnd: () -> Unit) {
     // the grip's live coordinates (a holder, not state: no recomposition when it moves)
