@@ -31,7 +31,7 @@ Hi everyone,
 
 [URL='https://play.google.com/store/apps/details?id=com.troks.tomatorouter.remote']Google Play[/URL] · [URL='https://github.com/liortrok-hue/troks-tomato-router-remote']Source on GitHub (GPLv3)[/URL]
 
-After two weeks of closed testing, Google approved the app for production, so it's now open to everyone on Google Play – no tester sign-up needed. Version 1.0.0 (version code 21) installs as a normal update over the release candidates and keeps your settings, profiles and saved passwords.
+After two weeks of closed testing, Google approved the app for production, so it's now open to everyone on Google Play – no tester sign-up needed. Version 1.0.0 (version code 23) installs as a normal update over the release candidates and keeps your settings, profiles and saved passwords.
 
 A big thank-you to everyone in this thread who tested, reported bugs and suggested features. Much of what's in 1.0.0 came from you.
 
