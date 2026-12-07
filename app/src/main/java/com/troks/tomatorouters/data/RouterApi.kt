@@ -399,6 +399,8 @@ class RouterApi(val client: RouterShell) {
         val memTotalKb: Long? = null,
         val memUsedKb: Long? = null,
         val nvramPct: Double? = null,
+        /** Tomato64 only simulates NVRAM (on its storage), so how full it is means nothing there. */
+        val emulatedNvram: Boolean = false,
         val wifiTempC: Int? = null,
         val wifi5TempC: Int? = null,
     )
@@ -410,8 +412,10 @@ class RouterApi(val client: RouterShell) {
                 "echo @@wanstate\n$WAN_STATE_SH\necho @@uptime; cat /proc/uptime\necho @@cputemp\n$CPU_TEMP_SH\n" +
                     "echo @@load; cat /proc/loadavg\necho @@stat; head -n1 /proc/stat\n" +
                     "echo @@mem; grep -E '^(MemTotal|MemFree|Buffers|Cached):' /proc/meminfo\n" +
-                    "echo @@nvramsize; nvram show 2>&1 >/dev/null | grep '^size:'\n" +
-                    "echo @@nvram; nvram show 2>/dev/null | wc -c\n" +
+                    // Tomato64 runs on x86_64 / arm64 (FreshTomato on MIPS / 32-bit ARM), with or without WiFi
+                    "case \"\$(uname -m)\" in x86_64|aarch64) echo @@emunvram; echo 1 ;; *) " +
+                    "echo @@nvramsize; nvram show 2>&1 >/dev/null | grep '^size:'; " +
+                    "echo @@nvram; nvram show 2>/dev/null | wc -c ;; esac\n" +
                     "echo @@radiotemps\n$DETECT_T64\n$RADIO_TEMPS_SH",
             ),
         )
@@ -432,6 +436,7 @@ class RouterApi(val client: RouterShell) {
             memTotalKb = total,
             memUsedKb = used?.coerceAtLeast(0L),
             nvramPct = parseNvramPercent(s["nvramsize"], s["nvram"]?.trim()?.toLongOrNull()),
+            emulatedNvram = "emunvram" in s,
             wifiTempC = radioTemps[RouterApi.bandName("2")],
             wifi5TempC = radioTemps[RouterApi.bandName("1")],
         )

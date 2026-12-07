@@ -103,7 +103,7 @@ class DemoShell(
                 // the Monitor's live router data: load, CPU, RAM, NVRAM and the two radios' temperatures
                 "\n@@load\n0.18 0.12 0.09 1/142 4321\n@@stat\ncpu  ${System.nanoTime() / 1_000_000}0 0 500 ${System.nanoTime() / 400_000}0 0 0 0 0 0 0" +
                 "\n@@mem\nMemTotal: 255488 kB\nMemFree: 98304 kB\nBuffers: 8192 kB\nCached: 40960 kB" +
-                "\n@@nvramsize\nsize: 24577 bytes (106495 left)\n@@nvram\n24000" +
+                (if (tomato64) "\n@@emunvram\n1" else "\n@@nvramsize\nsize: 24577 bytes (106495 left)\n@@nvram\n24000") +
                 "\n@@radiotemps\nw 2 ${64 + Random.nextInt(3)}\nw 1 ${70 + Random.nextInt(3)}"
             "rstats-speed.js" in c -> demoSpeedOut()
             "rstats-history.js" in c -> demoHistoryOut()

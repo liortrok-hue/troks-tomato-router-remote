@@ -181,13 +181,15 @@ private fun RouterDataPage(historyKey: String) {
     LaunchedEffect(historyKey) { MetricHistory.open(ctx, historyKey) }
     val f = useFahrenheit()
     val now = System.currentTimeMillis() / 1000
-    val specs = listOf(
+    val emulatedNvram by MetricHistory.emulatedNvram.collectAsState()
+    val specs = listOfNotNull(
         MetricSpec("load", m.metricLoad, Icons.Outlined.QueryStats, { it.load }, { String.format(Locale.US, "%.2f", it) }),
         MetricSpec("load5", m.metricLoad5, Icons.Outlined.QueryStats, { it.load5 }, { String.format(Locale.US, "%.2f", it) }),
         MetricSpec("load15", m.metricLoad15, Icons.Outlined.QueryStats, { it.load15 }, { String.format(Locale.US, "%.2f", it) }),
         MetricSpec("cpu", m.metricCpu, Icons.Outlined.QueryStats, { it.cpuPct }, { String.format(Locale.US, "%.0f%%", it) }),
         MetricSpec("ram", m.metricRam, Icons.Outlined.QueryStats, { it.ramPct }, { String.format(Locale.US, "%.1f%%", it) }),
-        MetricSpec("nvram", m.metricNvram, Icons.Outlined.QueryStats, { it.nvramPct }, { String.format(Locale.US, "%.1f%%", it) }),
+        MetricSpec("nvram", m.metricNvram, Icons.Outlined.QueryStats, { it.nvramPct }, { String.format(Locale.US, "%.1f%%", it) })
+            .takeUnless { emulatedNvram },
         MetricSpec("cputemp", m.metricCpuTemp, Icons.Outlined.QueryStats, { it.cpuTempC?.toDouble() }, { formatTemp(it.roundToInt(), f) }),
         MetricSpec("wifitemp", m.metricWifiTemp, Icons.Outlined.Wifi, { it.wifiTempC?.toDouble() }, { formatTemp(it.roundToInt(), f) }),
         MetricSpec("wifi5temp", m.metricWifi5Temp, Icons.Outlined.Wifi, { it.wifi5TempC?.toDouble() }, { formatTemp(it.roundToInt(), f) }),
@@ -195,7 +197,7 @@ private fun RouterDataPage(historyKey: String) {
     val byKey = specs.associateBy { it.key }
     val prefs = remember { ctx.getSharedPreferences(ORDER_PREFS, Context.MODE_PRIVATE) }
     // the cards' order: the user's saved order, with any new metric at the end
-    var order by remember { mutableStateOf(loadMetricOrder(prefs, specs.map { it.key })) }
+    var order by remember(emulatedNvram) { mutableStateOf(loadMetricOrder(prefs, specs.map { it.key })) }
     // the order when edit mode started, so Cancel can go back to it
     var orderAtStart by remember { mutableStateOf(order) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -319,7 +321,11 @@ private fun loadMetricOrder(prefs: android.content.SharedPreferences, keys: List
 }
 
 private fun saveMetricOrder(prefs: android.content.SharedPreferences, order: List<String>) {
-    prefs.edit().putString("order", order.joinToString(",")).apply()
+    // a card that is hidden for this router (NVRAM on Tomato64) keeps its place for the others
+    val old = prefs.getString("order", "").orEmpty().split(",").filter { it.isNotEmpty() }
+    val all = order.toMutableList()
+    old.forEachIndexed { i, key -> if (key !in all) all.add(minOf(i, all.size), key) }
+    prefs.edit().putString("order", all.joinToString(",")).apply()
 }
 
 /**
