@@ -50,6 +50,11 @@ object MetricHistory {
     private val _samples = MutableStateFlow<List<MetricSample>>(emptyList())
     val samples: StateFlow<List<MetricSample>> = _samples.asStateFlow()
 
+    private val emulated = HashSet<String>()
+    private val _emulatedNvram = MutableStateFlow(false)
+    /** The shown profile's router only simulates NVRAM, so there is no NVRAM graph for it. */
+    val emulatedNvram: StateFlow<Boolean> = _emulatedNvram.asStateFlow()
+
     private fun file(ctx: Context, key: String) =
         File(ctx.filesDir, "metrics-" + key.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".txt")
 
@@ -65,6 +70,7 @@ object MetricHistory {
         }
         byKey[key] = list
         _samples.value = list
+        _emulatedNvram.value = key in emulated
     }
 
     /** Shows the history of [key] (a profile), reading it from disk the first time. */
@@ -74,6 +80,8 @@ object MetricHistory {
     suspend fun record(ctx: Context, key: String, p: RouterApi.Pulse) {
         lock.withLock {
             showLocked(ctx, key)
+            if (p.emulatedNvram) emulated.add(key) else emulated.remove(key)
+            _emulatedNvram.value = p.emulatedNvram
             val now = System.currentTimeMillis() / 1000
             val cpu = cpuShare(p.cpuStat)
             val list = byKey[key].orEmpty()
