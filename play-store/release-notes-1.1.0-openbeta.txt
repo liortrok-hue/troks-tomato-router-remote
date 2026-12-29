@@ -1,0 +1,40 @@
+<en-US>
+Open Beta 1.1.0 – what's new:
+• Live router data: choose which graphs to show and change their order (Customize)
+• Router firmware check: a popup tells you when a new FreshTomato version is available
+• Each extra WAN connection has its own card on Overview
+• Wi-Fi channel is shown correctly on 40 MHz and wider networks
+• Tomato64: NVRAM graph hidden, CPU temperature fixed
+• DHCP leases read from the lease file set in dnsmasq
+Please report anything that does not work on your router.
+</en-US>
+<iw-IL>
+מה חדש בבטא הפתוחה 1.1.0:
+• נתונים חיים של הראוטר: בחירת הגרפים להצגה ושינוי הסדר שלהם (התאמה אישית)
+• בדיקת עדכון קושחה: חלון קופץ כשיש גרסת FreshTomato חדשה
+• לכל חיבור WAN נוסף יש כרטיס משלו במסך הסקירה
+• ערוץ ה-Wi-Fi מוצג נכון ברשתות של 40 MHz ומעלה
+• Tomato64: גרף ה-NVRAM מוסתר, וטמפרטורת המעבד תוקנה
+• רשימת חכירות DHCP נקראת מקובץ החכירות שמוגדר ב-dnsmasq
+נשמח לדעת על כל דבר שלא עובד אצלכם בראוטר.
+</iw-IL>
+<ru-RU>
+Открытая бета 1.1.0 – что нового:
+• Данные роутера: выбор графиков и их порядок (Настроить)
+• Проверка прошивки: окно, когда доступна новая версия FreshTomato
+• Каждое дополнительное WAN-подключение – своя карточка на обзоре
+• Канал Wi-Fi верно показан для сетей 40 МГц и шире
+• Tomato64: график NVRAM скрыт, исправлена температура процессора
+• Аренды DHCP читаются из файла, указанного в dnsmasq
+Сообщайте обо всём, что не работает на вашем роутере.
+</ru-RU>
+<ar>
+النسخة التجريبية 1.1.0 – الجديد:
+• بيانات الراوتر: اختر الرسوم وغيّر ترتيبها (تخصيص)
+• فحص البرنامج الثابت: نافذة تنبهك عند توفر إصدار FreshTomato جديد
+• لكل اتصال WAN إضافي بطاقة خاصة في النظرة العامة
+• قناة Wi-Fi تُعرض بشكل صحيح على شبكات 40 ميغاهرتز وأكثر
+• Tomato64: إخفاء رسم NVRAM وإصلاح حرارة المعالج
+• قراءة عقود DHCP من الملف المحدد في dnsmasq
+أبلغنا بأي شيء لا يعمل على جهاز الراوتر لديك.
+</ar>
