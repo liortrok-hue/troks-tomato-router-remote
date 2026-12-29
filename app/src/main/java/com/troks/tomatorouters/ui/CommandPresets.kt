@@ -1,5 +1,8 @@
 package com.troks.tomatorouters.ui
 
+import com.troks.tomatorouters.data.CPU_TEMP_SH
+import com.troks.tomatorouters.data.LEASES_SH
+
 /**
  * Ready-made, read-only router commands for Tools > Command.
  * Each has a label, the shell command (works on FreshTomato and Tomato64 BusyBox),
@@ -39,9 +42,11 @@ val COMMAND_PRESETS = listOf(
     CommandPreset(
         { it.cmdTemp },
         // FreshTomato ARM: same source as its Overview page (sysinfo-helper → "cpu Temp: 75");
-        // otherwise /proc/dmu/temperature (older Broadcom) or thermal zones in milli-°C (Tomato64 / x86)
-        "/usr/sbin/sysinfo-helper >/dev/null 2>&1; grep -i 'cpu temp' /tmp/sysinfo-helper 2>/dev/null" +
-            " || cat /proc/dmu/temperature 2>/dev/null || cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null",
+        // only a real number counts (a line without one used to end the search and fail), otherwise the
+        // same source as the Overview: /proc/dmu/temperature, or the CPU's thermal zone (Tomato64 / x86)
+        "/usr/sbin/sysinfo-helper >/dev/null 2>&1; " +
+            "v=\$(grep -i 'cpu temp' /tmp/sysinfo-helper 2>/dev/null | grep -o '[0-9][0-9]*' | head -n1); " +
+            "if [ -n \"\$v\" ]; then echo \$v; else $CPU_TEMP_SH; fi",
     ) { out, s ->
         val n = firstNumber(out) ?: return@CommandPreset s.toolFailed to false
         val c = if (n > 1000) n / 1000 else n
@@ -51,7 +56,7 @@ val COMMAND_PRESETS = listOf(
         { it.cmdConnections },
         "cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null || cat /proc/sys/net/ipv4/netfilter/ip_conntrack_count",
     ) { out, s -> firstNumber(out)?.let { s.countConnections(it.toInt()) to true } },
-    CommandPreset({ it.cmdLeases }, "cat /var/lib/misc/dnsmasq.leases 2>/dev/null") { out, s ->
+    CommandPreset({ it.cmdLeases }, LEASES_SH) { out, s ->
         val n = if (out == s.noOutput) 0 else out.lines().count { it.isNotBlank() }
         s.countLeases(n) to true
     },

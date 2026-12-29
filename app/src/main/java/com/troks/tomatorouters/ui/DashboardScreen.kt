@@ -184,6 +184,15 @@ private fun StatusContent(st: RouterStatus, s: Strings, update: String?, onUpdat
         if (st.wanIp6.isNotEmpty()) InfoRow("IPv6", st.wanIp6)
         if (st.dns6.isNotEmpty()) InfoRow("IPv6 DNS", st.dns6)
     }
+    // the other WAN ports of a multi-WAN router, each with its own status
+    st.extraWans.forEachIndexed { i, w ->
+        SectionCard("${s.secWan} · WAN${w.index}", Modifier.riseIn(3), icon = Icons.Outlined.Public) {
+            InfoRow(s.ipAddress, if (w.state == WanState.UP) w.ip else s.notConnected)
+            InfoRow(s.connType, w.proto.uppercase())
+            InfoRow("Gateway", w.gateway)
+            InfoRow("DNS", w.dns)
+        }
+    }
     // LAN, as on the router's Status > Overview: every bridge with its address and DHCP range
     SectionCard(s.secLan, Modifier.riseIn(4), icon = Icons.Outlined.Lan) {
         InfoRow(s.routerIps, st.lanAddresses.joinToString("\n").ifEmpty { st.lanIp })

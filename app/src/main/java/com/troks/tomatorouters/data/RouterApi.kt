@@ -20,6 +20,8 @@ data class RouterStatus(
     /** One line per LAN with DHCP on: "br0 (LAN0) - 192.168.1.150 - 192.168.1.230" */
     val dhcpRanges: List<String> = emptyList(),
     val wanState: WanState,
+    /** WAN2..WAN4 of a multi-WAN router, empty on a single-WAN one. */
+    val extraWans: List<WanLink> = emptyList(),
     /** IPv6, empty when the router has none (the rows are then hidden). */
     val wanIp6: String = "",
     val lanIp6: String = "",
@@ -71,19 +73,48 @@ enum class WanState { UP, CONNECTING, DOWN }
  * DHCP renewing or a pending connect -> connecting; PPP link file pointing at a live pppd, or a
  * static/DHCP address -> up, as long as the WAN interface is running.
  */
-private val WAN_STATE_SH = """
-    p=${'$'}(nvram get wan_proto); s=down; up=0
+private fun wanStateScript(pfx: String) = """
+    p=${'$'}(nvram get ${pfx}_proto); s=down; up=0
     case "${'$'}p" in
       disabled) ;;
-      pppoe|pptp|l2tp|ppp3g) l=${'$'}(cat /tmp/ppp/wan_link 2>/dev/null); [ -n "${'$'}l" ] && i=${'$'}(cat /var/run/${'$'}l.pid 2>/dev/null) && [ -n "${'$'}i" ] && [ -d /proc/${'$'}i ] && up=1 ;;
-      *) a=${'$'}(nvram get wan_ipaddr); [ -n "${'$'}a" ] && [ "${'$'}a" != 0.0.0.0 ] && up=1 ;;
+      pppoe|pptp|l2tp|ppp3g) l=${'$'}(cat /tmp/ppp/${pfx}_link 2>/dev/null); [ -n "${'$'}l" ] && i=${'$'}(cat /var/run/${'$'}l.pid 2>/dev/null) && [ -n "${'$'}i" ] && [ -d /proc/${'$'}i ] && up=1 ;;
+      *) a=${'$'}(nvram get ${pfx}_ipaddr); [ -n "${'$'}a" ] && [ "${'$'}a" != 0.0.0.0 ] && up=1 ;;
     esac
-    if [ ${'$'}up = 1 ] && o=${'$'}(ip link show "${'$'}(nvram get wan_iface)" 2>/dev/null); then case "${'$'}o" in *LOWER_UP*|*RUNNING*) ;; *) up=0 ;; esac; fi
-    if [ "${'$'}p" = dhcp ] && [ -f /var/lib/misc/wan_dhcpc.renewing ]; then s=connecting
+    if [ ${'$'}up = 1 ] && o=${'$'}(ip link show "${'$'}(nvram get ${pfx}_iface)" 2>/dev/null); then case "${'$'}o" in *LOWER_UP*|*RUNNING*) ;; *) up=0 ;; esac; fi
+    if [ "${'$'}p" = dhcp ] && [ -f /var/lib/misc/${pfx}_dhcpc.renewing ]; then s=connecting
     elif [ ${'$'}up = 1 ]; then s=up
-    elif [ -f /var/lib/misc/wan.connecting ]; then s=connecting; fi
+    elif [ -f /var/lib/misc/${pfx}.connecting ]; then s=connecting; fi
     echo ${'$'}s
 """.trimIndent()
+
+private val WAN_STATE_SH = wanStateScript("wan")
+
+/**
+ * The other WAN ports of a multi-WAN router (FreshTomato and Tomato64: wan2..wan4, `mwan_num` of them are on),
+ * as "@@wanx2".."@@wanx4" sections of key=value lines. Each state is worked out like the first WAN's.
+ */
+private val EXTRA_WANS_SH = "M=${'$'}(nvram get mwan_num)\n" + (2..4).joinToString("\n") { n ->
+    """
+    if [ "${'$'}{M:-1}" -ge $n ] 2>/dev/null; then
+      xd=${'$'}(nvram get wan${n}_get_dns); [ -z "${'$'}xd" ] && xd=${'$'}(nvram get wan${n}_dns)
+      xg=${'$'}(nvram get wan${n}_gateway_get); case "${'$'}xg" in ''|0.0.0.0) xg=${'$'}(nvram get wan${n}_gateway) ;; esac
+      echo "@@wanx$n"; echo "proto=${'$'}(nvram get wan${n}_proto)"; echo "ip=${'$'}(nvram get wan${n}_ipaddr)"
+      echo "gw=${'$'}xg"; echo "dns=${'$'}xd"
+      echo "state=${'$'}(
+    ${wanStateScript("wan$n")}
+      )"
+    fi
+    """.trimIndent()
+}
+
+/** One more WAN port (WAN2..WAN4) of a multi-WAN router. */
+data class WanLink(val index: Int, val state: WanState, val ip: String, val proto: String, val gateway: String, val dns: String)
+
+internal fun parseExtraWans(sections: Map<String, String>): List<WanLink> = (2..4).mapNotNull { n ->
+    val body = sections["wanx$n"] ?: return@mapNotNull null
+    val kv = body.lines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=').trim() }
+    WanLink(n, parseWanState(kv["state"]), kv["ip"].orEmpty(), kv["proto"].orEmpty(), kv["gw"].orEmpty(), kv["dns"].orEmpty())
+}
 
 /**
  * IPv6 as on the router's Overview (only when IPv6 is enabled): the global address of the IPv6 WAN
@@ -219,11 +250,28 @@ internal fun parseRadios(sections: Map<String, String>): List<RadioInfo> = secti
 }
 
 /**
- * CPU temperature, digits only: /proc/dmu/temperature (Broadcom ARM, "CPU temperature: 67°C" with a
- * non-UTF-8 degree sign that must not reach the app) or a thermal zone in milli-°C (Tomato64 / x86).
+ * CPU temperature, digits only (milli-°C or °C; see [parseCpuTemp]). Broadcom ARM: /proc/dmu/temperature
+ * ("CPU temperature: 67°C" with a non-UTF-8 degree sign that must not reach the app). Tomato64 / x86: the
+ * thermal zone that is the CPU, picked by its type (package / core / SoC first; "acpitz", the board's
+ * often fake sensor, only when nothing else is there), then the CPU's hwmon. Never the first zone blindly.
  */
-private const val CPU_TEMP_SH =
-    "{ head -n1 /proc/dmu/temperature 2>/dev/null || cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null; } | tr -cd '0-9\\n'"
+internal const val CPU_TEMP_SH =
+    "if [ -r /proc/dmu/temperature ]; then head -n1 /proc/dmu/temperature | tr -cd '0-9\\n'; else b=; bp=99; " +
+        "for z in /sys/class/thermal/thermal_zone*; do [ -r \$z/temp ] || continue; t=\$(cat \$z/type 2>/dev/null); v=\$(cat \$z/temp 2>/dev/null); " +
+        "case \"\$v\" in ''|*[!0-9]*|0) continue;; esac; " +
+        "case \"\$t\" in x86_pkg_temp|coretemp|k10temp|zenpower|*[Cc][Pp][Uu]*|*[Ss][Oo][Cc]*|cluster*) p=1;; acpitz) p=8;; *[Ww][Ii][Ff][Ii]*|iwl*|*nvme*|*[Bb]att*|*pch*|ath*|mt76*) p=9;; *) p=5;; esac; " +
+        "[ \$p -lt \$bp ] && { bp=\$p; b=\$v; }; done; " +
+        "if [ -z \"\$b\" ]; then for h in /sys/class/hwmon/hwmon*; do n=\$(cat \$h/name 2>/dev/null); " +
+        "case \"\$n\" in coretemp|k10temp|zenpower|*[Cc][Pp][Uu]*|*[Ss][Oo][Cc]*) v=\$(cat \$h/temp1_input 2>/dev/null); " +
+        "[ -n \"\$v\" ] && [ \"\$v\" -gt 0 ] 2>/dev/null && { b=\$v; break; };; esac; done; fi; echo \"\$b\"; fi"
+
+/**
+ * The DHCP lease file's content: the file named by `dhcp-leasefile=` in dnsmasq's own config (the Advanced >
+ * DHCP/DNS page can move it), else the default /var/lib/misc/dnsmasq.leases.
+ */
+internal const val LEASES_SH =
+    "f=\$(sed -n 's/^dhcp-leasefile=//p' /etc/dnsmasq.conf 2>/dev/null | tail -n1); " +
+        "[ -r \"\$f\" ] || f=/var/lib/misc/dnsmasq.leases; cat \"\$f\" 2>/dev/null"
 
 /** Degrees from the CPU temperature output (milli-°C when it's that large), null if none or nonsense. */
 internal fun parseCpuTemp(text: String?): Int? {
@@ -347,7 +395,7 @@ class RouterApi(val client: RouterShell) {
             echo @@lanip; nvram get lan_ipaddr
             echo @@lans; for i in "" 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do f=${'$'}(nvram get lan${'$'}{i}_ifname); [ -z "${'$'}f" ] && continue; echo "${'$'}i|${'$'}f|${'$'}(nvram get lan${'$'}{i}_ipaddr)|${'$'}(nvram get lan${'$'}{i}_netmask)|${'$'}(nvram get lan${'$'}{i}_proto)|${'$'}(nvram get dhcpd${'$'}{i}_startip)|${'$'}(nvram get dhcpd${'$'}{i}_endip)"; done
             """.trimIndent() + "\n" + IPV6_SH + "\necho @@wanstate\n" + WAN_STATE_SH +
-                "\necho @@cputemp\n" + CPU_TEMP_SH + "\n" + DETECT_T64 + "\n" + RADIOS_SH
+                "\necho @@cputemp\n" + CPU_TEMP_SH + "\n" + DETECT_T64 + "\n" + RADIOS_SH + "\n" + EXTRA_WANS_SH
         )
         val s = sections(out)
         val mem = s["mem"].orEmpty().lines().associate { line ->
@@ -373,6 +421,7 @@ class RouterApi(val client: RouterShell) {
             lanAddresses = parseLans(s["lans"]).map { "${it.ifname} (LAN${it.index}) - ${it.ip}/${it.prefix}" },
             dhcpRanges = parseLans(s["lans"]).filter { it.dhcp && it.start.isNotEmpty() }.map { "${it.ifname} (LAN${it.index}) - ${it.start} - ${it.end}" },
             wanState = parseWanState(s["wanstate"]),
+            extraWans = parseExtraWans(s),
             wanIp6 = s["v6wan"].orEmpty().trim().substringBefore('/'),
             lanIp6 = s["v6lan"].orEmpty().trim().substringBefore('/'),
             dns6 = s["v6dns"].orEmpty().split(Regex("\\s+")).filter { ':' in it }.distinct().take(2).joinToString("\n"),
@@ -449,7 +498,7 @@ class RouterApi(val client: RouterShell) {
             echo @@arp; cat /proc/net/arp
             echo @@alive
             $PERM_ARP_PROBE_SH
-            echo @@leases; cat /var/lib/misc/dnsmasq.leases 2>/dev/null
+            echo @@leases; $LEASES_SH
             echo @@bands
             ${WL_BANDS_SH.replace("\n", "\n            ")}
             echo @@wl

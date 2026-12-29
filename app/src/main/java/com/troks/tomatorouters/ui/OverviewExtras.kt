@@ -406,13 +406,22 @@ private fun ChannelHill(r: RadioInfo) {
     fun slot(c: Int): Int = all.indices.minBy { kotlin.math.abs(all[it] - c) }
     val first = slot(used.first())
     val last = slot(used.last())
+    // where a channel number sits on the axis, between two ticks when it is not on the grid (80 MHz around 36 is centred on 42)
+    fun pos(c: Double): Double {
+        val i = all.indexOfLast { it <= c }.coerceAtLeast(0)
+        if (i >= all.lastIndex || all[i] >= c) return i.toDouble()
+        return i + (c - all[i]) / (all[i + 1] - all[i])
+    }
+    // a 40 MHz or wider network is centred between its channels, like the firmware's own chart and the WiFi tab
+    val focus = if (width > 20) kotlin.math.round(center).toInt() else ch
     val (from, to) = if (is24) 0 to all.lastIndex else {
         val n = maxOf(8, used.size + 4).coerceAtMost(all.size)
         val start = (first - (n - used.size) / 2).coerceIn(0, all.size - n)
         start to start + n - 1
     }
-    val lo = from - (if (is24) 0.8 else 0.6)
-    val hi = to + (if (is24) 0.8 else 0.6)
+    // wide enough for the whole wave, also at the edge of the band (channel 13 with 40 MHz reaches past it)
+    val lo = minOf(from - (if (is24) 0.8 else 0.6), first - reach - 0.1)
+    val hi = maxOf(to + (if (is24) 0.8 else 0.6), last + reach + 0.1)
 
     // the wave rises with a bounce, the band stretches out from the middle, the ripple keeps going
     val rise = remember { Animatable(0f) }
@@ -439,9 +448,9 @@ private fun ChannelHill(r: RadioInfo) {
             fun x(i: Double) = ((i - lo) / (hi - lo) * size.width).toFloat()
             val base = 52.dp.toPx()
             val top = 4.dp.toPx()
-            val cx = x(slot(ch).toDouble())
-            // the wave over the main channel; never narrower than its number needs
-            val hw = maxOf(x(lo + reach) - x(lo), 20.dp.toPx())
+            val cx = x(pos(if (width > 20) center else ch.toDouble()))
+            // the wave over the whole band in use; never narrower than its number needs
+            val hw = maxOf((x(last + reach) - x(first - reach)) / 2f, 20.dp.toPx())
             val peak = base - (base - top) * rise.value
             val bell = Path().apply {
                 moveTo(cx - hw, base)
@@ -475,17 +484,17 @@ private fun ChannelHill(r: RadioInfo) {
                 drawPath(ripple, onWave.copy(alpha = 0.45f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
             }
             if (rise.value > 0.6f) {
-                val t = measurer.measure(ch.toString(), numStyle)
+                val t = measurer.measure(focus.toString(), numStyle)
                 drawText(t, topLeft = Offset(cx - t.size.width / 2f, base - t.size.height - 3.dp.toPx()), alpha = ((rise.value - 0.6f) / 0.4f).coerceIn(0f, 1f))
             }
 
             // channel numbers: the ones in use stand out, the rest make room when crowded
             val y = base + bh + 5.dp.toPx()
-            val order = (from..to).sortedBy { if (all[it] == ch) 0 else if (all[it] in used) 1 else 2 }
+            val order = (from..to).sortedBy { if (all[it] == focus) 0 else if (all[it] in used) 1 else 2 }
             val drawn = mutableListOf<Pair<Float, Float>>()
             for (i in order) {
                 val c = all[i]
-                val style = when (c) { ch -> mainStyle; in used -> usedStyle; else -> tickStyle }
+                val style = when (c) { focus -> mainStyle; in used -> usedStyle; else -> tickStyle }
                 val t = measurer.measure(c.toString(), style)
                 val left = (x(i.toDouble()) - t.size.width / 2f).coerceIn(0f, size.width - t.size.width)
                 val right = left + t.size.width
@@ -496,7 +505,7 @@ private fun ChannelHill(r: RadioInfo) {
             }
         }
         val text = if (ext.isEmpty()) "${o.channel} $ch · ${ltr("$width MHz")}"
-        else "${o.mainChannel} $ch + ${o.extension} ${ext.joinToString(", ")} = ${ltr("$width MHz")}"
+        else "${o.channel} $focus · ${ltr("$width MHz")}\n${o.mainChannel} $ch + ${o.extension} ${ext.joinToString(", ")}"
         Text(text, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
 }

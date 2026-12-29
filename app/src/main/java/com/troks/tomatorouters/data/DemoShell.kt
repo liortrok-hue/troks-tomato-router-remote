@@ -63,6 +63,7 @@ class DemoShell(
         "wan_mtu" to "1492",
         "lan_ipaddr" to "10.0.0.1",
         "lan_ifname" to "br0",
+        "mwan_num" to "1",
         "wl_ifnames" to "eth1 eth2",
         "wl0_ifname" to "eth1", "wl0_ssid" to "Troks-Home", "wl0_radio" to "1", "wl0_nband" to "2",
         "wl0_channel" to "6", "wl0_security_mode" to "wpa2_personal", "wl0_wpa_psk" to "DemoPass2026",
@@ -205,7 +206,9 @@ class DemoShell(
             up
             @@cputemp
             ${demoCpuTemp()}
-        """.trimIndent() + "\n" + radiosOut()
+        """.trimIndent() + "\n" + radiosOut() +
+            // a second WAN, only when the demo is switched to a multi-WAN router (mwan_num = 2)
+            (if (nvram["mwan_num"] == "2") "\n@@wanx2\nproto=dhcp\nip=198.51.100.7\ngw=198.51.100.1\ndns=9.9.9.9\nstate=up" else "")
     }
 
     /** A CPU that slowly warms up and cools down, so the temperature graph has something to show. */
