@@ -327,4 +327,5 @@ val Russian = Strings(
     demo = "Демо",
     m = RussianManage,
     mon = RussianMonitor,
+    fw = RussianFirmware,
 )

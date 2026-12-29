@@ -97,6 +97,8 @@ class DemoShell(
         val c = command
         return when {
             "echo @@nearby" in c -> "@@nearby\n" + radiosOut() + nearbyOut()
+            // FreshTomato's update check (tomatoanon): a newer version is out
+            "echo @@tool" in c -> "@@tool\n${if (tomato64) "" else "1"}\n@@notify\n1\n@@cur\n2026.5\n@@ver\nhave_update=2026.6"
             "echo @@arp" in c -> devicesOut()
             "echo @@name" in c -> statusOut()
             "echo @@wanstate" in c -> "@@wanstate\nup\n@@uptime\n${1_209_600 + (System.nanoTime() - start) / 1_000_000_000}.42 2400000.00\n@@cputemp\n${demoCpuTemp()}" +

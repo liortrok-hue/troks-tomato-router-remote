@@ -228,6 +228,7 @@ class Strings(
     val demo: String,
     val m: ManageStrings,
     val mon: MonitorStrings,
+    val fw: FirmwareStrings,
 )
 
 val Hebrew = Strings(
@@ -424,6 +425,7 @@ val Hebrew = Strings(
     demo = "הדגמה",
     m = HebrewManage,
     mon = HebrewMonitor,
+    fw = HebrewFirmware,
 )
 
 val English = Strings(
@@ -620,4 +622,5 @@ val English = Strings(
     demo = "Demo",
     m = EnglishManage,
     mon = EnglishMonitor,
+    fw = EnglishFirmware,
 )

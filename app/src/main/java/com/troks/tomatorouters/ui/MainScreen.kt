@@ -148,6 +148,11 @@ fun MainScreen(api: RouterApi, vm: AppViewModel) {
         }
     }
     val toast: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+    // the router's firmware update check: read once per connection, popup once per new version
+    val fwState = remember(api) {
+        FirmwareUpdateState(api, context.getSharedPreferences("firmware_update", android.content.Context.MODE_PRIVATE), vm.tempHistoryKey)
+    }
+    LaunchedEffect(fwState) { fwState.load() }
 
     val cs = MaterialTheme.colorScheme
 
@@ -354,18 +359,19 @@ fun MainScreen(api: RouterApi, vm: AppViewModel) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (session != null && link != null) LinkBanner(session, link, toast)
             Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalLinkEpoch provides (link?.epoch ?: 0)) { when (tab) {
-                0 -> DashboardScreen(api)
+                0 -> DashboardScreen(api, fwState.check?.latest) { fwState.popup = true }
                 1 -> DevicesScreen(api, toast)
                 2 -> WifiScreen(api, toast)
                 3 -> MonitorScreen(api, toast, vm.tempHistoryKey)
-                4 -> ManageScreen(api, toast, onLogout = vm::logout)
+                4 -> ManageScreen(api, toast, onLogout = vm::logout, onCheckFirmware = { fwState.checkNow(scope) })
                 5 -> ToolsScreen(api, initialHost = "", toast = toast)
             } } }
         }
     }
 
     if (showSettings) SettingsSheet(vm) { showSettings = false }
-    if (showAbout) AboutDialog { showAbout = false }
+    if (showAbout) AboutDialog(onCheckRouter = { showAbout = false; fwState.checkNow(scope) }) { showAbout = false }
+    FirmwareDialogs(fwState, scope)
     if (showProfiles) ProfilePickerSheet(vm, loginExtraStrings(vm.language), onDismiss = { showProfiles = false }) { id ->
         showProfiles = false
         vm.switchProfile(id)

@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Delete
@@ -71,7 +72,7 @@ import kotlinx.coroutines.launch
 private enum class ManagePageId { WAN, STATIC, PORTS, DMZ, DDNS, ADMIN }
 
 @Composable
-fun ManageScreen(api: RouterApi, toast: (String) -> Unit, onLogout: () -> Unit) {
+fun ManageScreen(api: RouterApi, toast: (String) -> Unit, onLogout: () -> Unit, onCheckFirmware: () -> Unit = {}) {
     val s = LocalStrings.current
     var page by rememberSaveable { mutableStateOf<ManagePageId?>(null) }
     val back = { page = null }
@@ -87,6 +88,7 @@ fun ManageScreen(api: RouterApi, toast: (String) -> Unit, onLogout: () -> Unit) 
             MenuCard(Icons.Outlined.Security, s.m.dmzTitle, s.m.dmzDesc) { page = ManagePageId.DMZ }
             MenuCard(Icons.Outlined.Dns, s.m.ddnsTitle, s.m.ddnsDesc) { page = ManagePageId.DDNS }
             MenuCard(Icons.Outlined.AdminPanelSettings, s.m.adminTitle, s.m.adminDesc) { page = ManagePageId.ADMIN }
+            MenuCard(Icons.Outlined.SystemUpdate, s.fw.check, s.fw.checkDesc, onCheckFirmware)
         }
         else -> {
             BackHandler { back() }

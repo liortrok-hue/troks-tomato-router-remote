@@ -327,4 +327,5 @@ val Arabic = Strings(
     demo = "تجريبي",
     m = ArabicManage,
     mon = ArabicMonitor,
+    fw = ArabicFirmware,
 )

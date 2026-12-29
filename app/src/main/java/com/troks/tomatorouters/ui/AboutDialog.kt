@@ -21,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -32,7 +34,7 @@ private const val GITHUB_URL = "https://github.com/liortrok-hue/troks-tomato-rou
 
 /** About: app name, version, developer, license, support e-mail and privacy. */
 @Composable
-fun AboutDialog(onClose: () -> Unit) {
+fun AboutDialog(onCheckRouter: (() -> Unit)? = null, onClose: () -> Unit) {
     val s = LocalStrings.current
     val uri = LocalUriHandler.current
     AlertDialog(
@@ -61,6 +63,14 @@ fun AboutDialog(onClose: () -> Unit) {
                 Text(s.aboutDesc, textAlign = TextAlign.Center)
                 Text("${s.aboutDeveloper}: Lior Trok", style = MaterialTheme.typography.bodyMedium)
                 Text(s.aboutLicense, style = MaterialTheme.typography.bodyMedium)
+                // the router's firmware update check (only when connected)
+                if (onCheckRouter != null) {
+                    FilledTonalButton(onClick = onCheckRouter) {
+                        Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                        Text(s.fw.check)
+                    }
+                }
                 // source code on GitHub
                 TextButton(onClick = { runCatching { uri.openUri(GITHUB_URL) } }) {
                     Icon(Icons.Outlined.Code, null, Modifier.size(ButtonDefaults.IconSize))

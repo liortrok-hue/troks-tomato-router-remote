@@ -62,7 +62,7 @@ import com.troks.tomatorouters.data.WanState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(api: RouterApi) {
+fun DashboardScreen(api: RouterApi, update: String? = null, onUpdate: () -> Unit = {}) {
     val s = LocalStrings.current
     val state = rememberLoadState { api.status() }
     AutoRefresh { state.refreshQuietly() }
@@ -77,7 +77,7 @@ fun DashboardScreen(api: RouterApi) {
             if (st == null) {
                 if (state.error == null) LoadingBox(state::reload)
             } else {
-                StatusContent(st, s)
+                StatusContent(st, s, update, onUpdate)
             }
         }
     }
@@ -85,7 +85,7 @@ fun DashboardScreen(api: RouterApi) {
 }
 
 @Composable
-private fun StatusContent(st: RouterStatus, s: Strings) {
+private fun StatusContent(st: RouterStatus, s: Strings, update: String?, onUpdate: () -> Unit) {
     val online = st.wanState == WanState.UP
 
     // hero card
@@ -131,6 +131,9 @@ private fun StatusContent(st: RouterStatus, s: Strings) {
             }
         }
     }
+
+    // a newer FreshTomato is out (the router's own daily check)
+    if (update != null) FirmwareUpdateBanner(update, Modifier.riseIn(1), onUpdate)
 
     // (uptime is shown in the header, under the router address)
 
