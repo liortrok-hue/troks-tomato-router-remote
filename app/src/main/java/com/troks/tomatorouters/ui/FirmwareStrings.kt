@@ -22,6 +22,8 @@ class FirmwareStrings(
     val unsupported: String,
     val unsupportedBody: String,
     val failed: String,
+    /** Manage > Router firmware. */
+    val up: UpgradeStrings,
 )
 
 val HebrewFirmware = FirmwareStrings(
@@ -43,6 +45,7 @@ val HebrewFirmware = FirmwareStrings(
     unsupported = "הראוטר לא יכול לבדוק עדכונים",
     unsupportedBody = "בדיקת עדכונים מובנית קיימת רק ב-FreshTomato.",
     failed = "בדיקת העדכונים נכשלה",
+    up = HebrewUpgrade,
 )
 
 val EnglishFirmware = FirmwareStrings(
@@ -64,6 +67,7 @@ val EnglishFirmware = FirmwareStrings(
     unsupported = "This router can't check for updates",
     unsupportedBody = "Only FreshTomato has a built-in update check.",
     failed = "Couldn't check for updates",
+    up = EnglishUpgrade,
 )
 
 val RussianFirmware = FirmwareStrings(
@@ -85,6 +89,7 @@ val RussianFirmware = FirmwareStrings(
     unsupported = "Этот роутер не умеет проверять обновления",
     unsupportedBody = "Встроенная проверка обновлений есть только в FreshTomato.",
     failed = "Не удалось проверить обновления",
+    up = RussianUpgrade,
 )
 
 val ArabicFirmware = FirmwareStrings(
@@ -106,4 +111,5 @@ val ArabicFirmware = FirmwareStrings(
     unsupported = "لا يمكن لهذا الراوتر التحقق من التحديثات",
     unsupportedBody = "التحقق المدمج من التحديثات متوفر في FreshTomato فقط.",
     failed = "تعذّر التحقق من التحديثات",
+    up = ArabicUpgrade,
 )

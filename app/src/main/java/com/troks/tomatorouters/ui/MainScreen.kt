@@ -363,7 +363,7 @@ fun MainScreen(api: RouterApi, vm: AppViewModel) {
                 1 -> DevicesScreen(api, toast)
                 2 -> WifiScreen(api, toast)
                 3 -> MonitorScreen(api, toast, vm.tempHistoryKey)
-                4 -> ManageScreen(api, toast, onLogout = vm::logout, onCheckFirmware = { fwState.checkNow(scope) })
+                4 -> ManageScreen(api, toast, onLogout = vm::logout, firmware = fwState)
                 5 -> ToolsScreen(api, initialHost = "", toast = toast)
             } } }
         }

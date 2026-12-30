@@ -92,11 +92,28 @@ class DemoShell(
     )
     private val ipCounters = devices.associate { it.ip to longArrayOf(Random.nextLong(1_000_000_000), Random.nextLong(5_000_000_000)) }
 
+    /** Pretends to upload (about 6 s) and has the router accept the image; nothing is flashed. */
+    override suspend fun uploadFirmware(
+        fileName: String,
+        size: Long,
+        open: () -> java.io.InputStream,
+        eraseNvram: Boolean,
+        onProgress: (Long) -> Unit,
+    ): UpgradeResult {
+        val total = size.coerceAtLeast(1)
+        for (i in 1..30) { delay(200); onProgress(total * i / 30) }
+        delay(2500)
+        return UpgradeResult.Started
+    }
+
     override suspend fun shell(command: String): String {
         delay(200)
         tick()
         val c = command
         return when {
+            // Administration > Upgrade details (firmwareInfo)
+            "echo @@rom" in c -> "@@ver\n${if (tomato64) "2026.1" else "2026.5 K26ARM USB AIO-64K"}\n@@model\n${if (tomato64) "x86_64" else "Asus RT-AC68U"}\n" +
+                "@@rom\n${if (tomato64) "" else "freshtomato-RT-AC68U-ARM_NG-2026.5-AIO-64K.trx"}\n@@ram\n183500800\n@@jffs\n0/1\n@@remote\n0\n@@arch\n${if (tomato64) "x86_64" else "armv7l"}"
             "echo @@nearby" in c -> "@@nearby\n" + radiosOut() + nearbyOut()
             // FreshTomato's update check (tomatoanon): a newer version is out
             "echo @@tool" in c -> "@@tool\n${if (tomato64) "" else "1"}\n@@notify\n1\n@@cur\n2026.5\n@@ver\nhave_update=2026.6"

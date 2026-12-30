@@ -69,10 +69,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class ManagePageId { WAN, STATIC, PORTS, DMZ, DDNS, ADMIN }
+private enum class ManagePageId { WAN, STATIC, PORTS, DMZ, DDNS, ADMIN, FIRMWARE }
 
 @Composable
-fun ManageScreen(api: RouterApi, toast: (String) -> Unit, onLogout: () -> Unit, onCheckFirmware: () -> Unit = {}) {
+fun ManageScreen(api: RouterApi, toast: (String) -> Unit, onLogout: () -> Unit, firmware: FirmwareUpdateState? = null) {
     val s = LocalStrings.current
     var page by rememberSaveable { mutableStateOf<ManagePageId?>(null) }
     val back = { page = null }
@@ -88,7 +88,7 @@ fun ManageScreen(api: RouterApi, toast: (String) -> Unit, onLogout: () -> Unit, 
             MenuCard(Icons.Outlined.Security, s.m.dmzTitle, s.m.dmzDesc) { page = ManagePageId.DMZ }
             MenuCard(Icons.Outlined.Dns, s.m.ddnsTitle, s.m.ddnsDesc) { page = ManagePageId.DDNS }
             MenuCard(Icons.Outlined.AdminPanelSettings, s.m.adminTitle, s.m.adminDesc) { page = ManagePageId.ADMIN }
-            MenuCard(Icons.Outlined.SystemUpdate, s.fw.check, s.fw.checkDesc, onCheckFirmware)
+            if (firmware != null) MenuCard(Icons.Outlined.SystemUpdate, s.fw.up.title, s.fw.up.desc) { page = ManagePageId.FIRMWARE }
         }
         else -> {
             BackHandler { back() }
@@ -99,6 +99,7 @@ fun ManageScreen(api: RouterApi, toast: (String) -> Unit, onLogout: () -> Unit, 
                 ManagePageId.DMZ -> DmzPage(api, toast, back)
                 ManagePageId.DDNS -> DdnsPage(api, toast, back)
                 ManagePageId.ADMIN -> AdminPage(api, toast, back, onLogout)
+                ManagePageId.FIRMWARE -> if (firmware != null) FirmwarePage(api, firmware, back)
                 null -> {}
             }
         }

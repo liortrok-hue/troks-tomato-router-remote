@@ -11,7 +11,12 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
+import java.io.InputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -70,6 +75,18 @@ interface RouterShell {
 
     /** A command that only reads (or is harmless to run twice), so it may be repeated if the connection breaks. */
     suspend fun read(command: String): String = shell(command)
+
+    /** Sends a firmware image to upgrade.cgi (Administration > Upgrade); [onProgress] gets the bytes sent so far. */
+    suspend fun uploadFirmware(
+        fileName: String,
+        size: Long,
+        open: () -> InputStream,
+        eraseNvram: Boolean,
+        onProgress: (Long) -> Unit,
+    ): UpgradeResult = throw UnsupportedOperationException()
+
+    /** The router's web interface address, for opening its own pages in a browser. */
+    val webUrl: String? get() = null
 }
 
 /**
@@ -163,6 +180,57 @@ class RouterClient(
         val req = Request.Builder().url(config.baseUrl + "/shell.cgi").post(body).build()
         val text = execute(req)
         return parseCmdResult(text)
+    }
+
+    override val webUrl: String get() = config.baseUrl
+
+    override suspend fun uploadFirmware(
+        fileName: String,
+        size: Long,
+        open: () -> InputStream,
+        eraseNvram: Boolean,
+        onProgress: (Long) -> Unit,
+    ): UpgradeResult = withContext(Dispatchers.IO) {
+        connect() // a fresh token: the old one is gone if the router restarted since
+        var uploaded = false
+        val image = object : RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = size
+            override fun writeTo(sink: BufferedSink) {
+                open().use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        sink.write(buf, 0, n)
+                        sent += n
+                        onProgress(sent)
+                    }
+                    if (sent != size) throw IOException("file changed while uploading")
+                }
+                uploaded = true
+            }
+        }
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName.replace("\"", ""), image)
+            .build()
+        // the router page's form.addIdAction() puts the token in the address, after ?_reset=
+        val url = "${config.baseUrl}/upgrade.cgi?_reset=${if (eraseNvram) 1 else 0}&_http_id=${httpId.orEmpty()}"
+        // it answers only after storing, checking and preparing the image (stopping services: up to a minute)
+        val slow = http.newBuilder().writeTimeout(120, TimeUnit.SECONDS).readTimeout(240, TimeUnit.SECONDS)
+            .callTimeout(0, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
+        try {
+            slow.newCall(Request.Builder().url(url).post(body).build()).execute().use { r ->
+                if (r.code == 401) throw RouterException(Err.AUTH)
+                val text = r.body.string()
+                if (!r.isSuccessful && !text.contains("resmsg")) throw RouterException(Err.HTTP, r.code.toString())
+                parseUpgradeAnswer(text)
+            }
+        } catch (e: IOException) {
+            if (e is RouterException || !uploaded) throw e
+            UpgradeResult.NoAnswer
+        }
     }
 
     private fun get(path: String, timeoutSeconds: Long = 0): String =
