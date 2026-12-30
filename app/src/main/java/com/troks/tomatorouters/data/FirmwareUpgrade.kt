@@ -78,9 +78,8 @@ suspend fun RouterApi.upgradeFirmware(
     fileName: String,
     size: Long,
     open: () -> InputStream,
-    eraseNvram: Boolean,
     onProgress: (sent: Long) -> Unit,
-): UpgradeResult = client.uploadFirmware(fileName, size, open, eraseNvram, onProgress)
+): UpgradeResult = client.uploadFirmware(fileName, size, open, onProgress)
 
 /** Reads upgrade.cgi's answer: error.asp carries `resmsg = '...'`, reboot.asp means it's flashing. */
 internal fun parseUpgradeAnswer(page: String): UpgradeResult {

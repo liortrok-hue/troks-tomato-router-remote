@@ -81,7 +81,6 @@ interface RouterShell {
         fileName: String,
         size: Long,
         open: () -> InputStream,
-        eraseNvram: Boolean,
         onProgress: (Long) -> Unit,
     ): UpgradeResult = throw UnsupportedOperationException()
 
@@ -188,7 +187,6 @@ class RouterClient(
         fileName: String,
         size: Long,
         open: () -> InputStream,
-        eraseNvram: Boolean,
         onProgress: (Long) -> Unit,
     ): UpgradeResult = withContext(Dispatchers.IO) {
         connect() // a fresh token: the old one is gone if the router restarted since
@@ -216,7 +214,8 @@ class RouterClient(
             .addFormDataPart("file", fileName.replace("\"", ""), image)
             .build()
         // the router page's form.addIdAction() puts the token in the address, after ?_reset=
-        val url = "${config.baseUrl}/upgrade.cgi?_reset=${if (eraseNvram) 1 else 0}&_http_id=${httpId.orEmpty()}"
+        // (always 0: the app never erases NVRAM, that stays on the router's own page)
+        val url = "${config.baseUrl}/upgrade.cgi?_reset=0&_http_id=${httpId.orEmpty()}"
         // it answers only after storing, checking and preparing the image (stopping services: up to a minute)
         val slow = http.newBuilder().writeTimeout(120, TimeUnit.SECONDS).readTimeout(240, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()

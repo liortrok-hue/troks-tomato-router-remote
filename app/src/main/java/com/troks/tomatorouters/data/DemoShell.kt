@@ -97,7 +97,6 @@ class DemoShell(
         fileName: String,
         size: Long,
         open: () -> java.io.InputStream,
-        eraseNvram: Boolean,
         onProgress: (Long) -> Unit,
     ): UpgradeResult {
         val total = size.coerceAtLeast(1)

@@ -19,8 +19,6 @@ class UpgradeStrings(
     val fileHint: String,
     /** Why the chosen file can't be used; the argument is the router's free RAM ("" when unknown). */
     val problem: (FirmwareFileProblem, String) -> String,
-    val eraseNvram: String,
-    val eraseNvramSub: String,
     val freeRam: String,
     val upgrade: String,
     val jffs: String,
@@ -29,7 +27,6 @@ class UpgradeStrings(
     val confirmTitle: String,
     /** "The router will install <file> and restart." */
     val confirmBody: (String) -> String,
-    val confirmErase: String,
     val understand: String,
     val uploading: String,
     val preparing: String,
@@ -68,8 +65,6 @@ val HebrewUpgrade = UpgradeStrings(
             FirmwareFileProblem.NO_RAM -> "הקובץ גדול מהזיכרון הפנוי בראוטר (⁦$ram⁩)."
         }
     },
-    eraseNvram = "מחיקת NVRAM",
-    eraseNvramSub = "החזרת הראוטר להגדרות ברירת המחדל כחלק מהעדכון",
     freeRam = "זיכרון פנוי",
     upgrade = "עדכון הראוטר",
     jffs = "אי אפשר לעדכן כש-JFFS מחובר. נתק אותו, או הפעל את \"Unmount JFFS during upgrade\" בדף Administration > Admin Access של הראוטר.",
@@ -77,7 +72,6 @@ val HebrewUpgrade = UpgradeStrings(
     tomato64 = "את Tomato64 מעדכנים דרך ממשק ה-Web שלו.",
     confirmTitle = "לעדכן את הראוטר?",
     confirmBody = { "הראוטר יתקין את ⁦$it⁩ ויופעל מחדש." },
-    confirmErase = "כל הגדרות הראוטר יימחקו.",
     understand = "הבנתי, לעדכן",
     uploading = "שולח את הקושחה לראוטר…",
     preparing = "הראוטר בודק את הקובץ ומתכונן…",
@@ -115,8 +109,6 @@ val EnglishUpgrade = UpgradeStrings(
             FirmwareFileProblem.NO_RAM -> "The file is larger than the router's free memory ($ram)."
         }
     },
-    eraseNvram = "Erase NVRAM",
-    eraseNvramSub = "Restore firmware default settings as part of the upgrade",
     freeRam = "Free memory",
     upgrade = "Upgrade the router",
     jffs = "The router can't upgrade while JFFS is mounted. Unmount it, or turn on \"Unmount JFFS during upgrade\" on the router's Administration > Admin Access page.",
@@ -124,7 +116,6 @@ val EnglishUpgrade = UpgradeStrings(
     tomato64 = "Tomato64 is upgraded through its web interface.",
     confirmTitle = "Upgrade the router?",
     confirmBody = { "The router will install $it and restart." },
-    confirmErase = "All router settings will be erased.",
     understand = "I understand, upgrade",
     uploading = "Sending the firmware to the router…",
     preparing = "The router is checking the file and getting ready…",
@@ -162,8 +153,6 @@ val RussianUpgrade = UpgradeStrings(
             FirmwareFileProblem.NO_RAM -> "Файл больше свободной памяти роутера ($ram)."
         }
     },
-    eraseNvram = "Стереть NVRAM",
-    eraseNvramSub = "Сбросить настройки к заводским при обновлении",
     freeRam = "Свободная память",
     upgrade = "Обновить роутер",
     jffs = "Роутер не может обновиться, пока подключён JFFS. Отключите его или включите \"Unmount JFFS during upgrade\" на странице Administration > Admin Access роутера.",
@@ -171,7 +160,6 @@ val RussianUpgrade = UpgradeStrings(
     tomato64 = "Tomato64 обновляется через свой веб-интерфейс.",
     confirmTitle = "Обновить роутер?",
     confirmBody = { "Роутер установит $it и перезагрузится." },
-    confirmErase = "Все настройки роутера будут стёрты.",
     understand = "Понимаю, обновить",
     uploading = "Отправка прошивки на роутер…",
     preparing = "Роутер проверяет файл и готовится…",
@@ -209,8 +197,6 @@ val ArabicUpgrade = UpgradeStrings(
             FirmwareFileProblem.NO_RAM -> "الملف أكبر من الذاكرة الحرة في الراوتر (⁦$ram⁩)."
         }
     },
-    eraseNvram = "مسح NVRAM",
-    eraseNvramSub = "استعادة الإعدادات الافتراضية كجزء من التحديث",
     freeRam = "الذاكرة الحرة",
     upgrade = "تحديث الراوتر",
     jffs = "لا يمكن للراوتر التحديث أثناء تركيب JFFS. افصله، أو شغّل \"Unmount JFFS during upgrade\" في صفحة Administration > Admin Access على الراوتر.",
@@ -218,7 +204,6 @@ val ArabicUpgrade = UpgradeStrings(
     tomato64 = "يتم تحديث Tomato64 عبر واجهة الويب الخاصة به.",
     confirmTitle = "تحديث الراوتر؟",
     confirmBody = { "سيثبّت الراوتر ⁦$it⁩ ثم يعيد التشغيل." },
-    confirmErase = "ستُمسح جميع إعدادات الراوتر.",
     understand = "فهمت، حدِّث",
     uploading = "جارٍ إرسال البرنامج الثابت إلى الراوتر…",
     preparing = "الراوتر يفحص الملف ويستعد…",

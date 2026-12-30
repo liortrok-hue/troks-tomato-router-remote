@@ -118,7 +118,6 @@ internal fun FirmwarePage(api: RouterApi, fw: FirmwareUpdateState, onBack: () ->
     LaunchedEffect(Unit) { info.reload() }
 
     var file by remember { mutableStateOf<PickedFile?>(null) }
-    var erase by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var upgrade by remember { mutableStateOf<Upgrade?>(null) }
     val webUpgrade = api.client.webUrl?.let { "$it/admin-upgrade.asp" }
@@ -164,7 +163,6 @@ internal fun FirmwarePage(api: RouterApi, fw: FirmwareUpdateState, onBack: () ->
                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                 Text(if (f == null) u.chooseFile else u.changeFile)
             }
-            SwitchRow(u.eraseNvram, erase, { erase = it }, u.eraseNvramSub)
             Button(
                 onClick = { confirm = true },
                 enabled = f != null && problem == null,
@@ -184,12 +182,12 @@ internal fun FirmwarePage(api: RouterApi, fw: FirmwareUpdateState, onBack: () ->
     val f = file
     if (confirm && f != null) {
         ConfirmUpgradeDialog(
-            f.name, erase,
+            f.name,
             onWeb = webUpgrade?.let { { confirm = false; uri.openUri(it) } },
             onDismiss = { confirm = false },
         ) {
             confirm = false
-            startUpgrade(scope, api, context, f, erase) { upgrade = it }
+            startUpgrade(scope, api, context, f) { upgrade = it }
         }
     }
     upgrade?.let { st -> UpgradeDialog(st) { upgrade = null; info.reload() } }
@@ -212,7 +210,6 @@ private fun startUpgrade(
     api: RouterApi,
     context: android.content.Context,
     f: PickedFile,
-    erase: Boolean,
     set: (Upgrade) -> Unit,
 ) {
     set(Upgrade.Sending(0, f.size))
@@ -221,7 +218,6 @@ private fun startUpgrade(
             api.upgradeFirmware(
                 f.name, f.size,
                 open = { context.contentResolver.openInputStream(f.uri) ?: throw java.io.IOException("can't open ${f.name}") },
-                eraseNvram = erase,
             ) { sent -> set(if (sent >= f.size) Upgrade.Preparing else Upgrade.Sending(sent, f.size)) }
         } catch (e: CancellationException) {
             throw e
@@ -378,7 +374,7 @@ private fun GlowIcon(icon: ImageVector) {
 
 /** Last stop before upgrading: the web-interface advice again, what will happen, and an explicit "I understand". */
 @Composable
-private fun ConfirmUpgradeDialog(name: String, erase: Boolean, onWeb: (() -> Unit)?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun ConfirmUpgradeDialog(name: String, onWeb: (() -> Unit)?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val s = LocalStrings.current
     val u = s.fw.up
     val cs = MaterialTheme.colorScheme
@@ -401,7 +397,6 @@ private fun ConfirmUpgradeDialog(name: String, erase: Boolean, onWeb: (() -> Uni
                     }
                 }
                 Text(u.confirmBody(name), style = MaterialTheme.typography.bodyMedium)
-                if (erase) Text(u.confirmErase, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = cs.error)
             }
         },
         confirmButton = {
