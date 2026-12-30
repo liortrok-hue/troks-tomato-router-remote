@@ -360,7 +360,7 @@ fun MainScreen(api: RouterApi, vm: AppViewModel) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (session != null && link != null) LinkBanner(session, link, toast)
             Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalLinkEpoch provides (link?.epoch ?: 0)) { when (tab) {
-                0 -> DashboardScreen(api, fwState.check?.latest) { fwState.goToPage() }
+                0 -> DashboardScreen(api, fwState.check?.let { c -> c.latest?.let { "${c.firmwareName} $it" } }) { fwState.goToPage() }
                 1 -> DevicesScreen(api, toast)
                 2 -> WifiScreen(api, toast)
                 3 -> MonitorScreen(api, toast, vm.tempHistoryKey)

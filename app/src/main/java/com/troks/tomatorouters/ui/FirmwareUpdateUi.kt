@@ -52,7 +52,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.troks.tomatorouters.data.FRESHTOMATO_DOWNLOAD_URL
 import com.troks.tomatorouters.data.FirmwareCheck
 import com.troks.tomatorouters.data.RouterApi
 import com.troks.tomatorouters.data.enableFirmwareCheck
@@ -153,7 +152,7 @@ fun FirmwareDialogs(state: FirmwareUpdateState, scope: CoroutineScope) {
                     confirmButton = { Button(onClick = { state.turnOn(scope) }) { Text(f.turnOn) } },
                     dismissButton = { TextButton(onClick = { state.manual = null }) { Text(f.later) } },
                 )
-                else -> InfoDialog(Icons.Outlined.CheckCircle, f.upToDate, r.current.takeIf { it.isNotBlank() }?.let(f.upToDateBody)) { state.manual = null }
+                else -> InfoDialog(Icons.Outlined.CheckCircle, f.upToDate, r.current.takeIf { it.isNotBlank() }?.let { f.upToDateBody("${r.firmwareName} $it") }) { state.manual = null }
             }
         }
     }
@@ -174,7 +173,7 @@ private fun UpdateAvailableDialog(c: FirmwareCheck, onDownload: () -> Unit, onLa
         title = { Text(f.title, textAlign = TextAlign.Center) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(f.body(latest, c.current), textAlign = TextAlign.Center)
+                Text(f.body("${c.firmwareName} $latest", c.current), textAlign = TextAlign.Center)
                 if (c.current.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         VersionChip(c.current, cs.surfaceContainerHighest, cs.onSurfaceVariant)
@@ -187,7 +186,7 @@ private fun UpdateAvailableDialog(c: FirmwareCheck, onDownload: () -> Unit, onLa
                         VersionChip(latest, cs.tertiary, cs.onTertiary)
                     }
                 }
-                Text(f.howTo, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(f.howTo(c.downloadUrl.removePrefix("https://").trimEnd('/')), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         },
         confirmButton = {
@@ -256,7 +255,7 @@ private fun VersionChip(text: String, container: Color, content: Color) {
 
 /** The Overview's banner while a newer FreshTomato is out; tapping it opens the update popup. */
 @Composable
-fun FirmwareUpdateBanner(version: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun FirmwareUpdateBanner(/** e.g. "Tomato64 2026.5" */ version: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val f = LocalStrings.current.fw
     val cs = MaterialTheme.colorScheme
     val glow by rememberInfiniteTransition(label = "glow").animateFloat(

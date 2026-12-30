@@ -79,12 +79,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import com.troks.tomatorouters.data.FRESHTOMATO_DOWNLOAD_URL
 import com.troks.tomatorouters.data.FirmwareFileProblem
 import com.troks.tomatorouters.data.FirmwareInfo
 import com.troks.tomatorouters.data.RouterApi
 import com.troks.tomatorouters.data.UpgradeResult
-import com.troks.tomatorouters.data.firmwareFileProblem
+import com.troks.tomatorouters.data.checkFirmwareFile
+import com.troks.tomatorouters.data.firmwareSite
 import com.troks.tomatorouters.data.firmwareInfo
 import com.troks.tomatorouters.data.upgradeFirmware
 import kotlinx.coroutines.CancellationException
@@ -136,14 +136,11 @@ internal fun FirmwarePage(api: RouterApi, fw: FirmwareUpdateState, onBack: () ->
             if (info.error == null) LoadingBox(info::reload)
             return@ManagePage
         }
-        if (data.tomato64) {
-            NoteRow(Icons.Outlined.ErrorOutline, u.tomato64)
-            return@ManagePage
-        }
-
         SectionCard(u.section, Modifier.riseIn(2), icon = Icons.Outlined.SystemUpdateAlt) {
             if (data.currentFile.isNotEmpty()) InfoRow(u.currentFile, data.currentFile)
-            data.freeRam?.let { InfoRow(u.freeRam, ltr(formatBytes(it.toDouble()))) }
+            // FreshTomato keeps the image in RAM; Tomato64 unpacks it on its disk
+            if (data.tomato64) data.freeDisk?.let { InfoRow(u.freeDisk, ltr(formatBytes(it.toDouble()))) }
+            else data.freeRam?.let { InfoRow(u.freeRam, ltr(formatBytes(it.toDouble()))) }
             if (data.remoteUpgradeOff) NoteRow(Icons.Outlined.ErrorOutline, u.remoteOff)
             if (data.jffsBlocks) {
                 WarningNote(u.jffs)
@@ -152,11 +149,17 @@ internal fun FirmwarePage(api: RouterApi, fw: FirmwareUpdateState, onBack: () ->
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
             val f = file
-            val problem = f?.let { firmwareFileProblem(it.name, it.size, data.freeRam) }
+            val verdict = f?.let { checkFirmwareFile(it.name, it.size, data) }
+            val problem = verdict?.problem
             if (f == null) {
-                Text(u.fileHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    u.fileHint(expectedFileKind(data), firmwareSite(data.tomato64).removePrefix("https://").trimEnd('/')),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else {
-                FileChip(f, data.currentFile, problem?.let { u.problem(it, data.freeRam?.let { r -> formatBytes(r.toDouble()) }.orEmpty()) })
+                val free = (if (data.tomato64) data.freeDisk else data.freeRam)?.let { formatBytes(it.toDouble()) }.orEmpty()
+                FileChip(f, data.currentFile, problem?.let { u.problem(it, free) }, matches = verdict?.matchesModel == true)
+                if (problem == null) verdict?.warnings?.forEach { WarningNote(u.warning(it)) }
             }
             OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Outlined.FileOpen, null, Modifier.size(ButtonDefaults.IconSize))
@@ -180,9 +183,11 @@ internal fun FirmwarePage(api: RouterApi, fw: FirmwareUpdateState, onBack: () ->
     }
 
     val f = file
+    val t64 = info.data?.tomato64 == true
     if (confirm && f != null) {
+        val warnings = info.data?.let { checkFirmwareFile(f.name, f.size, it).warnings }.orEmpty()
         ConfirmUpgradeDialog(
-            f.name,
+            f.name, t64, warnings.map(u.warning),
             onWeb = webUpgrade?.let { { confirm = false; uri.openUri(it) } },
             onDismiss = { confirm = false },
         ) {
@@ -190,8 +195,12 @@ internal fun FirmwarePage(api: RouterApi, fw: FirmwareUpdateState, onBack: () ->
             startUpgrade(scope, api, context, f) { upgrade = it }
         }
     }
-    upgrade?.let { st -> UpgradeDialog(st) { upgrade = null; info.reload() } }
+    upgrade?.let { st -> UpgradeDialog(st, t64) { upgrade = null; info.reload() } }
 }
+
+/** What the router page asks for: FreshTomato .bin / .trx / .chk; Tomato64 by model (fwExpectedExt). */
+private fun expectedFileKind(data: FirmwareInfo): String =
+    (checkFirmwareFile("x", 0, data).problem as? FirmwareFileProblem.Extension)?.expected ?: ".bin / .trx"
 
 private fun describe(context: android.content.Context, uri: Uri): PickedFile {
     var name = uri.lastPathSegment?.substringAfterLast('/') ?: "firmware"
@@ -264,8 +273,8 @@ private fun StatusCard(data: FirmwareInfo?, fw: FirmwareUpdateState, modifier: M
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlowIcon(Icons.Outlined.SystemUpdate)
                         Spacer(Modifier.width(12.dp))
-                        Text(s.fw.banner(latest), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        FilledTonalButton(onClick = { uri.openUri(FRESHTOMATO_DOWNLOAD_URL) }) {
+                        Text(s.fw.banner("${check.firmwareName} $latest"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        FilledTonalButton(onClick = { uri.openUri(check.downloadUrl) }) {
                             Icon(Icons.Outlined.OpenInNew, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(s.fw.download)
@@ -334,7 +343,7 @@ private fun WebFirstCard(modifier: Modifier, onOpenWeb: (() -> Unit)?) {
 
 /** The picked file, with the letters that differ from the installed file's name marked (as the router page does). */
 @Composable
-private fun FileChip(f: PickedFile, current: String, problem: String?) {
+private fun FileChip(f: PickedFile, current: String, problem: String?, matches: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -348,7 +357,8 @@ private fun FileChip(f: PickedFile, current: String, problem: String?) {
                 Text(ltr(f.name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 if (f.size >= 0) Text(ltr(formatBytes(f.size.toDouble())), style = MaterialTheme.typography.bodySmall)
                 if (problem != null) Text(problem, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                else if (current.isNotEmpty() && f.name.equals(current, ignoreCase = true)) {
+                else if (matches) Text("✓ " + LocalStrings.current.fw.up.matchesRouter, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                if (problem == null && current.isNotEmpty() && f.name.equals(current, ignoreCase = true)) {
                     Text(LocalStrings.current.fw.up.currentFile, style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -374,7 +384,7 @@ private fun GlowIcon(icon: ImageVector) {
 
 /** Last stop before upgrading: the web-interface advice again, what will happen, and an explicit "I understand". */
 @Composable
-private fun ConfirmUpgradeDialog(name: String, onWeb: (() -> Unit)?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun ConfirmUpgradeDialog(name: String, tomato64: Boolean, warnings: List<String>, onWeb: (() -> Unit)?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val s = LocalStrings.current
     val u = s.fw.up
     val cs = MaterialTheme.colorScheme
@@ -397,6 +407,8 @@ private fun ConfirmUpgradeDialog(name: String, onWeb: (() -> Unit)?, onDismiss: 
                     }
                 }
                 Text(u.confirmBody(name), style = MaterialTheme.typography.bodyMedium)
+                warnings.forEach { WarningNote(it) }
+                if (tomato64) Text(u.confirmStreaming, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = cs.error)
             }
         },
         confirmButton = {
@@ -410,7 +422,7 @@ private fun ConfirmUpgradeDialog(name: String, onWeb: (() -> Unit)?, onDismiss: 
 
 /** Progress while sending and while the router prepares, then the result. Can't be closed while it runs. */
 @Composable
-private fun UpgradeDialog(st: Upgrade, onClose: () -> Unit) {
+private fun UpgradeDialog(st: Upgrade, tomato64: Boolean, onClose: () -> Unit) {
     val u = LocalStrings.current.fw.up
     val cs = MaterialTheme.colorScheme
     val running = st is Upgrade.Sending || st is Upgrade.Preparing
@@ -432,7 +444,7 @@ private fun UpgradeDialog(st: Upgrade, onClose: () -> Unit) {
         icon = {
             when (st) {
                 is Upgrade.Done -> when (st.result) {
-                    UpgradeResult.Started -> IconBadge(Icons.Outlined.CheckCircle, container = cs.primaryContainer, content = cs.onPrimaryContainer, size = 56.dp)
+                    is UpgradeResult.Started -> IconBadge(Icons.Outlined.CheckCircle, container = cs.primaryContainer, content = cs.onPrimaryContainer, size = 56.dp)
                     UpgradeResult.NoAnswer -> IconBadge(Icons.Outlined.WarningAmber, container = cs.tertiaryContainer, content = cs.onTertiaryContainer, size = 56.dp)
                     is UpgradeResult.Refused -> IconBadge(Icons.Outlined.ErrorOutline, container = cs.errorContainer, content = cs.onErrorContainer, size = 56.dp)
                 }
@@ -444,9 +456,9 @@ private fun UpgradeDialog(st: Upgrade, onClose: () -> Unit) {
             Text(
                 when (st) {
                     is Upgrade.Sending -> u.uploading
-                    Upgrade.Preparing -> u.preparing
+                    Upgrade.Preparing -> if (tomato64) u.writing else u.preparing
                     is Upgrade.Done -> when (st.result) {
-                        UpgradeResult.Started -> u.doneTitle
+                        is UpgradeResult.Started -> u.doneTitle
                         UpgradeResult.NoAnswer -> u.noAnswerTitle
                         is UpgradeResult.Refused -> u.refusedTitle
                     }
@@ -467,7 +479,7 @@ private fun UpgradeDialog(st: Upgrade, onClose: () -> Unit) {
                     Upgrade.Preparing -> CircularProgressIndicator()
                     is Upgrade.Done -> Text(
                         when (val r = st.result) {
-                            UpgradeResult.Started -> u.doneBody
+                            is UpgradeResult.Started -> r.note?.let { u.doneBody + "\n\n" + u.routerSays(it) } ?: u.doneBody
                             UpgradeResult.NoAnswer -> u.noAnswerBody
                             is UpgradeResult.Refused -> u.refusedBody(r.message)
                         },

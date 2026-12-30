@@ -102,7 +102,7 @@ class DemoShell(
         val total = size.coerceAtLeast(1)
         for (i in 1..30) { delay(200); onProgress(total * i / 30) }
         delay(2500)
-        return UpgradeResult.Started
+        return UpgradeResult.Started(null)
     }
 
     override suspend fun shell(command: String): String {
@@ -111,11 +111,13 @@ class DemoShell(
         val c = command
         return when {
             // Administration > Upgrade details (firmwareInfo)
-            "echo @@rom" in c -> "@@ver\n${if (tomato64) "2026.1" else "2026.5 K26ARM USB AIO-64K"}\n@@model\n${if (tomato64) "x86_64" else "Asus RT-AC68U"}\n" +
-                "@@rom\n${if (tomato64) "" else "freshtomato-RT-AC68U-ARM_NG-2026.5-AIO-64K.trx"}\n@@ram\n183500800\n@@jffs\n0/1\n@@remote\n0\n@@arch\n${if (tomato64) "x86_64" else "armv7l"}"
+            "echo @@rom" in c -> if (tomato64) "@@ver\n2026.4 x86_64 AIO\n@@model\nx86_64\n@@rom\ntomato64-2026.4-uefi-x86_64_v2+-update.tzst\n" +
+                "@@ram\n3221225472\n@@disk\n2147483648\n@@boot\nuefi\n@@jffs\n0/1\n@@remote\n0\n@@t64\n1"
+            else "@@ver\n2026.5 K26ARM USB AIO-64K\n@@model\nAsus RT-AC68U\n@@rom\nfreshtomato-RT-AC68U-ARM_NG-2026.5-AIO-64K.trx\n" +
+                "@@ram\n183500800\n@@disk\n\n@@boot\n\n@@jffs\n0/1\n@@remote\n0\n@@t64\n"
             "echo @@nearby" in c -> "@@nearby\n" + radiosOut() + nearbyOut()
             // FreshTomato's update check (tomatoanon): a newer version is out
-            "echo @@tool" in c -> "@@tool\n${if (tomato64) "" else "1"}\n@@notify\n1\n@@cur\n2026.5\n@@ver\nhave_update=2026.6"
+            "echo @@tool" in c -> "@@tool\n1\n@@t64\n${if (tomato64) "1" else ""}\n@@notify\n1\n@@cur\n${if (tomato64) "2026.4" else "2026.5"}\n@@ver\nhave_update=${if (tomato64) "2026.5" else "2026.6"}"
             "echo @@arp" in c -> devicesOut()
             "echo @@name" in c -> statusOut()
             "echo @@wanstate" in c -> "@@wanstate\nup\n@@uptime\n${1_209_600 + (System.nanoTime() - start) / 1_000_000_000}.42 2400000.00\n@@cputemp\n${demoCpuTemp()}" +
