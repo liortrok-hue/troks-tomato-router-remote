@@ -213,9 +213,7 @@ class RouterClient(
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", fileName.replace("\"", ""), image)
             .build()
-        // the router page's form.addIdAction() puts the token in the address, after ?_reset=
-        // (always 0: the app never erases NVRAM, that stays on the router's own page)
-        val url = "${config.baseUrl}/upgrade.cgi?_reset=0&_http_id=${httpId.orEmpty()}"
+        val url = firmwareUploadUrl(config.baseUrl, httpId.orEmpty())
         // it answers only after storing, checking and preparing the image (stopping services: up to a minute)
         val slow = http.newBuilder().writeTimeout(120, TimeUnit.SECONDS).readTimeout(240, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()

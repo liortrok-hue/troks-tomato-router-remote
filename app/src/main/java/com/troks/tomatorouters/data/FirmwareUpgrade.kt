@@ -89,3 +89,19 @@ internal fun parseUpgradeAnswer(page: String): UpgradeResult {
     if (page.contains("resreset") || page.contains("rboot") || page.contains("wait_time")) return UpgradeResult.Started
     return UpgradeResult.Refused(page.replace(Regex("<[^>]*>"), " ").replace(Regex("\\s+"), " ").trim().take(200).ifEmpty { "?" })
 }
+
+/**
+ * The address the image is posted to. NEVER erases NVRAM: upgrade.c reads `_reset` from this address
+ * only (the multipart body is read raw, not as form fields) and erases the router's settings when it
+ * is "1". The app always sends "0", and refuses to send anything else; erasing stays on the router's
+ * own Administration > Upgrade page. The token goes in the address as the router page's
+ * form.addIdAction() does.
+ */
+internal fun firmwareUploadUrl(baseUrl: String, httpId: String): String {
+    require(httpId.all { it.isLetterOrDigit() }) { "bad token" }
+    val url = "$baseUrl/upgrade.cgi?_reset=0&_http_id=$httpId"
+    check(NVRAM_KEPT.matches(url.substringAfter('?'))) { "an upgrade must keep NVRAM" }
+    return url
+}
+
+private val NVRAM_KEPT = Regex("""_reset=0&_http_id=[A-Za-z0-9]*""")
