@@ -44,8 +44,8 @@ class UpgradeStrings(
 )
 
 val HebrewUpgrade = UpgradeStrings(
-    title = "קושחת הראוטר",
-    desc = "בדיקת עדכונים ועדכון הראוטר",
+    title = "בדיקה ועדכון קושחה",
+    desc = "בדיקת גרסה חדשה ועדכון הראוטר",
     installed = "גרסה מותקנת",
     notChecked = "עוד לא נבדק אם יש עדכון",
     checkNow = "בדיקה עכשיו",
@@ -88,8 +88,8 @@ val HebrewUpgrade = UpgradeStrings(
 )
 
 val EnglishUpgrade = UpgradeStrings(
-    title = "Router firmware",
-    desc = "Check for updates and upgrade the router",
+    title = "Check & upgrade firmware",
+    desc = "Check for a new version and upgrade the router",
     installed = "Installed version",
     notChecked = "Not checked for updates yet",
     checkNow = "Check now",
@@ -132,8 +132,8 @@ val EnglishUpgrade = UpgradeStrings(
 )
 
 val RussianUpgrade = UpgradeStrings(
-    title = "Прошивка роутера",
-    desc = "Проверка обновлений и обновление роутера",
+    title = "Проверка и обновление прошивки",
+    desc = "Проверка новой версии и обновление роутера",
     installed = "Установленная версия",
     notChecked = "Обновления ещё не проверялись",
     checkNow = "Проверить",
@@ -176,8 +176,8 @@ val RussianUpgrade = UpgradeStrings(
 )
 
 val ArabicUpgrade = UpgradeStrings(
-    title = "البرنامج الثابت للراوتر",
-    desc = "التحقق من التحديثات وتحديث الراوتر",
+    title = "فحص وتحديث البرنامج الثابت",
+    desc = "التحقق من إصدار جديد وتحديث الراوتر",
     installed = "الإصدار المثبت",
     notChecked = "لم يتم التحقق من التحديثات بعد",
     checkNow = "تحقق الآن",

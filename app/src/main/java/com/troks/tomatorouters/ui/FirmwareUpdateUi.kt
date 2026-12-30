@@ -83,6 +83,16 @@ class FirmwareUpdateState(
     /** The manual check's dialog, or null when it is closed. */
     var manual by mutableStateOf<Manual?>(null)
 
+    /** Asks the app to show Manage > Check & upgrade firmware (the Manage tab takes it and clears it). */
+    var openPage by mutableStateOf(false)
+
+    /** Closes any update dialog and goes to the firmware page. */
+    fun goToPage() {
+        if (popup) dismiss()
+        manual = null
+        openPage = true
+    }
+
     private val seenKey get() = "fw_seen_$profileKey"
 
     suspend fun load() {
@@ -116,12 +126,7 @@ class FirmwareUpdateState(
 @Composable
 fun FirmwareDialogs(state: FirmwareUpdateState, scope: CoroutineScope) {
     val f = LocalStrings.current.fw
-    val uri = LocalUriHandler.current
-    val download = {
-        runCatching { uri.openUri(FRESHTOMATO_DOWNLOAD_URL) }
-        state.dismiss()
-        state.manual = null
-    }
+    val download = { state.dismiss(); state.goToPage() }
     val c = state.check
     if (state.popup && c?.latest != null) {
         UpdateAvailableDialog(c, onDownload = download, onLater = state::dismiss)
@@ -187,9 +192,9 @@ private fun UpdateAvailableDialog(c: FirmwareCheck, onDownload: () -> Unit, onLa
         },
         confirmButton = {
             Button(onClick = onDownload) {
-                Icon(Icons.Outlined.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize))
+                Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(f.download)
+                Text(f.open)
             }
         },
         dismissButton = { TextButton(onClick = onLater) { Text(f.later) } },
@@ -279,7 +284,7 @@ fun FirmwareUpdateBanner(version: String, modifier: Modifier = Modifier, onClick
                 Text(f.bannerSub, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.width(8.dp))
-            FilledTonalButton(onClick = onClick) { Text(f.download) }
+            FilledTonalButton(onClick = onClick) { Text(f.open) }
         }
     }
 }

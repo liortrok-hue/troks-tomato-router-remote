@@ -153,6 +153,7 @@ fun MainScreen(api: RouterApi, vm: AppViewModel) {
         FirmwareUpdateState(api, context.getSharedPreferences("firmware_update", android.content.Context.MODE_PRIVATE), vm.tempHistoryKey)
     }
     LaunchedEffect(fwState) { fwState.load() }
+    LaunchedEffect(fwState.openPage) { if (fwState.openPage) tab = 4 }
 
     val cs = MaterialTheme.colorScheme
 
@@ -359,7 +360,7 @@ fun MainScreen(api: RouterApi, vm: AppViewModel) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (session != null && link != null) LinkBanner(session, link, toast)
             Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalLinkEpoch provides (link?.epoch ?: 0)) { when (tab) {
-                0 -> DashboardScreen(api, fwState.check?.latest) { fwState.popup = true }
+                0 -> DashboardScreen(api, fwState.check?.latest) { fwState.goToPage() }
                 1 -> DevicesScreen(api, toast)
                 2 -> WifiScreen(api, toast)
                 3 -> MonitorScreen(api, toast, vm.tempHistoryKey)
@@ -370,7 +371,7 @@ fun MainScreen(api: RouterApi, vm: AppViewModel) {
     }
 
     if (showSettings) SettingsSheet(vm) { showSettings = false }
-    if (showAbout) AboutDialog(onCheckRouter = { showAbout = false; fwState.checkNow(scope) }) { showAbout = false }
+    if (showAbout) AboutDialog(onCheckRouter = { showAbout = false; fwState.goToPage() }) { showAbout = false }
     FirmwareDialogs(fwState, scope)
     if (showProfiles) ProfilePickerSheet(vm, loginExtraStrings(vm.language), onDismiss = { showProfiles = false }) { id ->
         showProfiles = false

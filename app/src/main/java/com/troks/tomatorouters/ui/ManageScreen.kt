@@ -75,6 +75,9 @@ private enum class ManagePageId { WAN, STATIC, PORTS, DMZ, DDNS, ADMIN, FIRMWARE
 fun ManageScreen(api: RouterApi, toast: (String) -> Unit, onLogout: () -> Unit, firmware: FirmwareUpdateState? = null) {
     val s = LocalStrings.current
     var page by rememberSaveable { mutableStateOf<ManagePageId?>(null) }
+    if (firmware != null) LaunchedEffect(firmware.openPage) {
+        if (firmware.openPage) { page = ManagePageId.FIRMWARE; firmware.openPage = false }
+    }
     val back = { page = null }
 
     when (page) {

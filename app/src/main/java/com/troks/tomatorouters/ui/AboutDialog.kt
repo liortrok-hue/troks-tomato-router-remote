@@ -68,7 +68,7 @@ fun AboutDialog(onCheckRouter: (() -> Unit)? = null, onClose: () -> Unit) {
                     FilledTonalButton(onClick = onCheckRouter) {
                         Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(ButtonDefaults.IconSize))
                         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                        Text(s.fw.check)
+                        Text(s.fw.up.title)
                     }
                 }
                 // source code on GitHub
