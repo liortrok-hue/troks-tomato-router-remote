@@ -1,0 +1,28 @@
+<en-US>
+What's new in 1.1.1:
+• New: Check & upgrade firmware in Manage – see your installed version, check for a newer FreshTomato or Tomato64 release, and upgrade from the phone
+• The app never erases the router's settings (resetting NVRAM stays on the router's Administration > Upgrade page)
+• Update buttons now open the Check & upgrade firmware page
+• Works with FreshTomato and Tomato64
+</en-US>
+<iw-IL>
+מה חדש בגרסה 1.1.1:
+• חדש: בדיקה ועדכון קושחה בניהול – רואים את הגרסה המותקנת, בודקים אם יש גרסה חדשה של FreshTomato או Tomato64, ומעדכנים מהטלפון
+• האפליקציה אף פעם לא מוחקת את הגדרות הראוטר (איפוס NVRAM נשאר בדף הניהול של הראוטר)
+• כפתורי העדכון פותחים עכשיו את דף בדיקה ועדכון הקושחה
+• עובד עם FreshTomato ו-Tomato64
+</iw-IL>
+<ru-RU>
+Что нового в 1.1.1:
+• Новое: «Проверка и обновление прошивки» в разделе «Управление» – видно установленную версию, проверку новой версии FreshTomato или Tomato64 и обновление с телефона
+• Приложение никогда не стирает настройки роутера (сброс NVRAM остаётся на странице «Администрирование > Обновление» роутера)
+• Кнопки обновления теперь открывают страницу «Проверка и обновление прошивки»
+• Работает с FreshTomato и Tomato64
+</ru-RU>
+<ar>
+الجديد في الإصدار 1.1.1:
+• جديد: "فحص البرنامج الثابت وتحديثه" في قسم الإدارة – تعرض الإصدار المثبت، وتتحقق من وجود إصدار أحدث من FreshTomato أو Tomato64، وتحدّث من هاتفك
+• لا يحذف التطبيق إعدادات الراوتر أبدًا (إعادة ضبط NVRAM تبقى في صفحة الإدارة > التحديث في الراوتر)
+• أزرار التحديث تفتح الآن صفحة فحص البرنامج الثابت وتحديثه
+• يعمل مع FreshTomato وTomato64
+</ar>
